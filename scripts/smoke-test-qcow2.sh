@@ -65,7 +65,8 @@ spawn qemu-system-x86_64 -machine q35,accel=$env(SMOKE_ACCEL) -cpu $env(SMOKE_CP
     -m 4096 -smp 2 \
     -drive if=pflash,format=raw,readonly=on,file=$env(SMOKE_CODE) \
     -drive if=pflash,format=raw,file=$env(SMOKE_VARS) \
-    -drive file=$env(SMOKE_QCOW),if=virtio,format=qcow2,snapshot=on,bootindex=1 \
+    -drive file=$env(SMOKE_QCOW),if=none,id=smokedisk,format=qcow2,snapshot=on \
+    -device virtio-blk-pci,drive=smokedisk,bootindex=1 \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -display none -serial stdio -monitor none -no-reboot -boot order=c
 
