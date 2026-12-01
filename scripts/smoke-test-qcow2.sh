@@ -26,6 +26,21 @@ if [[ ! -f "${firmware_code}" || ! -f "${firmware_vars}" ]]; then
     exit 1
 fi
 
+# Prefer KVM when the runner exposes it; TCG is the portable fallback. TCG is
+# slow enough that the boot timeout below has to be generous.
+accel="tcg"
+cpu="max"
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+    probe_status=0
+    timeout 10 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 128 \
+        -display none -serial none -monitor none -no-reboot -S \
+        >/dev/null 2>&1 || probe_status=$?
+    if [[ ${probe_status} -eq 124 ]]; then
+        accel="kvm"
+        cpu="host"
+    fi
+fi
+
 vars_copy="$(mktemp)"
 cp "${firmware_vars}" "${vars_copy}"
 trap 'rm -f "${vars_copy}"' EXIT
@@ -35,55 +50,102 @@ export SMOKE_PASSWORD="${password}"
 export SMOKE_FLAVOR="${flavor}"
 export SMOKE_CODE="${firmware_code}"
 export SMOKE_VARS="${vars_copy}"
+export SMOKE_ACCEL="${accel}"
+export SMOKE_CPU="${cpu}"
 
 expect <<'EOF'
-set timeout 1200
-log_user 0
+set timeout 1800
 
-spawn qemu-system-x86_64 -machine q35,accel=tcg -cpu max -m 4096 -smp 2 \
+# Keep the serial console visible: when a boot fails, the last firmware or
+# kernel message is the only useful diagnostic in the CI log.
+log_user 1
+puts "Booting $env(SMOKE_FLAVOR) image (accel=$env(SMOKE_ACCEL), cpu=$env(SMOKE_CPU))"
+
+spawn qemu-system-x86_64 -machine q35,accel=$env(SMOKE_ACCEL) -cpu $env(SMOKE_CPU) \
+    -m 4096 -smp 2 \
     -drive if=pflash,format=raw,readonly=on,file=$env(SMOKE_CODE) \
     -drive if=pflash,format=raw,file=$env(SMOKE_VARS) \
-    -drive file=$env(SMOKE_QCOW),if=virtio,format=qcow2,snapshot=on \
+    -drive file=$env(SMOKE_QCOW),if=virtio,format=qcow2,snapshot=on,bootindex=1 \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-    -display none -serial stdio -monitor none -no-reboot
+    -display none -serial stdio -monitor none -no-reboot -boot order=c
 
-set login_sent 0
-set password_sent 0
-
-expect {
-    -re "(?i)login:" {
-        if {$login_sent == 0} {
-            send "nithin\r"
-            set login_sent 1
+# Wait for the login prompt and prove we have a shell. The getty can start
+# before cloud-init/bootc has created the user on first boot, so retry a few
+# times instead of assuming the first prompt accepts the credentials.
+#
+# Avoid expect's (?i) flag here: the gatekeeper optimization in expect 5.45 is
+# case-sensitive and silently skips the regex when the prompt uses different
+# capitalization (for example "Password:"). The phase variable keeps the
+# "Last login: ..." line that follows a successful login from being mistaken
+# for another login prompt.
+set phase "login"
+set attempts 0
+set logged_in 0
+while {!$logged_in} {
+    expect {
+        # This must come before the generic login pattern: both strings can be
+        # present in the same read, and expect picks the first matching pattern
+        # rather than the earliest match in the buffer.
+        -re {Login incorrect} {
+            puts "Serial login rejected the credentials; retrying"
+            set phase "login"
+            exp_continue
         }
-        exp_continue
-    }
-    -re "(?i)password:" {
-        if {$password_sent == 0} {
-            send "$env(SMOKE_PASSWORD)\r"
-            set password_sent 1
+        -re {[Ll]ogin: *} {
+            if {$phase eq "login"} {
+                incr attempts
+                if {$attempts > 10} {
+                    puts "FAILED: too many serial login attempts"
+                    exit 1
+                }
+                send "nithin\r"
+                set phase "password"
+            }
+            exp_continue
         }
-        exp_continue
-    }
-    timeout {
-        puts "Timed out waiting for the serial login prompt"
-        exit 1
-    }
-    eof {
-        puts "QEMU exited before login"
-        exit 1
+        -re {[Pp]assword: *} {
+            if {$phase eq "password"} {
+                send "$env(SMOKE_PASSWORD)\r"
+                set phase "shell"
+                # login prints "Login incorrect" quickly on a rejected
+                # password. Wait for that message before sending the shell
+                # marker, otherwise the marker is fed back to the login
+                # prompt as the next username and the retry never converges.
+                set timeout 10
+                expect {
+                    -re {Login incorrect} {
+                        puts "Serial login rejected the credentials; retrying"
+                        set phase "login"
+                    }
+                    timeout {}
+                }
+                set timeout 1800
+                if {$phase eq "shell"} {
+                    # Print the marker with printf so the echoed command line
+                    # contains "SMOKE%cREADY" rather than the marker itself. A
+                    # plain echo would be echoed before the shell runs it, and
+                    # a quoted empty string would be removed by the shell.
+                    send "bash -lc 'printf \"SMOKE%cREADY\\n\" _'\r"
+                }
+            }
+            exp_continue
+        }
+        -re "SMOKE_READY" {
+            set logged_in 1
+        }
+        timeout {
+            puts "Timed out waiting for the serial login prompt"
+            exit 1
+        }
+        eof {
+            puts "QEMU exited before login"
+            exit 1
+        }
     }
 }
+puts "Logged in on the serial console"
 
-after 15000
-send "bash -lc 'echo SMOKE_READY'\r"
-expect {
-    -re "SMOKE_READY" {}
-    timeout {
-        puts "Timed out waiting for the shell after login"
-        exit 1
-    }
-}
+set timeout 300
 
 proc run_check {command label} {
     send "bash -lc '$command; echo $label=\$?'\r"
@@ -93,32 +155,37 @@ proc run_check {command label} {
                 puts "FAILED: $label"
                 exit 1
             }
+            puts "ok: $label"
         }
         timeout {
             puts "Timed out waiting for $label"
             exit 1
         }
+        eof {
+            puts "QEMU exited while running $label"
+            exit 1
+        }
     }
 }
 
-run_check "sudo /usr/sbin/sshd -T | grep -qx \"passwordauthentication no\"" SSH_POLICY
-run_check "systemctl is-active --quiet sshd" SSHD_ACTIVE
+run_check {sudo -n /usr/sbin/sshd -T | grep -qx "passwordauthentication no"} SSH_POLICY
+run_check {systemctl is-active --quiet sshd} SSHD_ACTIVE
 
 if {$env(SMOKE_FLAVOR) eq "kairos"} {
-    run_check "runsc --version" RUNSC
-    run_check "firecracker --version" FIRECRACKER
-    run_check "sudo podman info >/dev/null" PODMAN
-    run_check "test -x /usr/bin/kairos-auto-update" AUTO_UPDATE_BINARY
-    run_check "systemctl is-enabled --quiet kairos-auto-update.timer" AUTO_UPDATE_TIMER
-    run_check "systemctl is-enabled --quiet kairos-update-healthcheck.timer" HEALTHCHECK_TIMER
+    run_check {runsc --version} RUNSC
+    run_check {firecracker --version} FIRECRACKER
+    run_check {sudo -n podman info >/dev/null} PODMAN
+    run_check {test -x /usr/bin/kairos-auto-update} AUTO_UPDATE_BINARY
+    run_check {systemctl is-enabled --quiet kairos-auto-update.timer} AUTO_UPDATE_TIMER
+    run_check {systemctl is-enabled --quiet kairos-update-healthcheck.timer} HEALTHCHECK_TIMER
 } else {
-    run_check "sudo bootc status >/dev/null" BOOTC_STATUS
-    run_check "systemctl is-active --quiet firewalld" FIREWALLD
-    run_check "systemctl is-active --quiet auditd" AUDITD
-    run_check "systemctl is-active --quiet fail2ban" FAIL2BAN
+    run_check {sudo -n bootc status >/dev/null} BOOTC_STATUS
+    run_check {systemctl is-active --quiet firewalld} FIREWALLD
+    run_check {systemctl is-active --quiet auditd} AUDITD
+    run_check {systemctl is-active --quiet fail2ban} FAIL2BAN
 }
 
-send "sudo /usr/bin/systemctl poweroff\r"
+send "sudo -n /usr/bin/systemctl poweroff\r"
 expect {
     eof {}
     timeout {
