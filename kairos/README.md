@@ -13,6 +13,7 @@ Included:
 - Firecracker and Jailer
 - `fish`, `tmux`, Neovim, ripgrep, `fd`, `bat`, `eza`, `zoxide`, `btop`, and
   related CLI tools
+- `/bin/bash` as the account shell; interactive sessions hand off to `fish`
 - Homebrew installed on first boot into `/home/linuxbrew`
 - SSH key sync installed on first boot
 - Automatic updates from the published `kairos-latest` image
@@ -23,6 +24,11 @@ Included:
 The Kairos image does not enable a default-deny host firewall because Podman,
 gVisor, and Firecracker networking need explicit rules. Keep the VM behind the
 Proxmox firewall or a VPN, or add and test your own nftables policy.
+
+The account shell is `/bin/bash`. Interactive bash sessions (`ssh`, the serial
+console, and `tmux`) start `fish`; scripts, `scp`, and non-interactive SSH
+commands stay on bash. An existing install that already created `nithin` with
+fish can switch with `sudo usermod -s /bin/bash nithin`.
 
 Kairos updates are managed separately from the OpenCode container images. The
 host checks the published `kairos-latest` image automatically (see

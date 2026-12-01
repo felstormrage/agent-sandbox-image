@@ -45,10 +45,10 @@ jobs:
       - name: Validate shell scripts
         run: |
           set -euo pipefail
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh rootfs/etc/profile.d/*.sh; do
             bash -n "${script}"
           done
-          shellcheck -S error scripts/*.sh
+          shellcheck -S error scripts/*.sh rootfs/etc/profile.d/*.sh
 
       - name: Validate YAML, TOML, and JSON
         run: |

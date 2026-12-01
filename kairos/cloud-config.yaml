@@ -13,7 +13,7 @@ users:
   - name: nithin
     passwd: "__PASSWORD_HASH__"
     lock_passwd: false
-    shell: /usr/bin/fish
+    shell: /bin/bash
     groups:
       - wheel
       - kvm

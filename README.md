@@ -156,6 +156,10 @@ includes gVisor and Firecracker plus the container-networking stack. The Fedora
 image keeps the standard bootc base, including Podman and Skopeo, and adds the
 CLI tooling without the gVisor/Firecracker stack.
 
+Both hosts keep `/bin/bash` as the account shell and start `fish` only for
+interactive sessions, so scripts, `scp`, and non-interactive SSH commands stay
+on bash.
+
 SSH is key-only on both hosts; the password in `credentials.txt` is for the
 serial console only. The `nithin` user has passwordless sudo, so treat SSH
 access as root access and keep these hosts on a trusted network or behind a

@@ -13,7 +13,7 @@ description = "Sandbox administrator"
 password = "__PASSWORD_HASH__"
 key = "__SSH_PUBLIC_KEY__"
 groups = ["wheel"]
-shell = "/usr/bin/fish"
+shell = "/bin/bash"
 
 [customizations.sshd]
 password_authentication = false

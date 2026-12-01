@@ -13,6 +13,7 @@ Included:
   toolbox, chrony, and nftables
 - `fish`, `tmux`, Neovim, ripgrep, `fd`, `bat`, `eza`, `zoxide`, `btop`, and
   related CLI tools
+- `/bin/bash` as the account shell; interactive sessions hand off to `fish`
 - Homebrew installed on first boot into `/home/linuxbrew`
 - SSH key sync installed on first boot
 - Key-only SSH, root SSH login disabled, and firewalld with SSH allowed
@@ -21,6 +22,11 @@ Included:
 - 200 MB journald cap
 - auditd, fail2ban, and zram defaults
 - kdump disabled for small VMs
+
+The account shell is `/bin/bash`. Interactive bash sessions (`ssh`, the serial
+console, and `tmux`) start `fish`; scripts, `scp`, and non-interactive SSH
+commands stay on bash. An existing install that already created `nithin` with
+fish can switch with `sudo usermod -s /bin/bash nithin`.
 
 Updates are applied by bootc. The timer checks daily at 04:00 with a randomized
 delay and catches up after downtime; bootc reboots after applying an update.

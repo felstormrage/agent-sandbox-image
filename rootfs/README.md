@@ -6,6 +6,8 @@ This directory contains files shared across all sandbox image variants (fedora-m
 
 ```
 rootfs/
+├── etc/profile.d/
+│   └── zz-fish-interactive.sh            # Interactive bash hands off to fish
 ├── etc/sudoers.d/sudoers                 # Passwordless sudo for ${USERNAME}
 ├── usr/bin/
 │   ├── install-homebrew                  # Pinned Homebrew installer
@@ -32,6 +34,8 @@ rootfs/
 
 ### Configuration Files
 - **sudoers/sudoers**: Passwordless sudo for `${USERNAME}` (parameterized)
+- **profile.d/zz-fish-interactive.sh**: Hand interactive bash sessions to fish
+  while non-interactive shells stay bash
 - **journald.conf.d/size.conf**: Cap journald logs at 200M
 - **tmpfiles.d/homebrew.conf**: Create Homebrew directory with correct ownership
 - **fish/vendor_conf.d/*.fish**: Shell integration files
