@@ -54,7 +54,7 @@ removes the stale units and re-enables the `/usr/lib` versions.
 docker build --platform linux/amd64 \
   -f fedora-minimal/Containerfile \
   --build-arg VERSION=0.1.0 \
-  -t ghcr.io/felstormrage/agent-sandbox-image:fedora-minimal-0.1.0 \
+  -t ghcr.io/felstormrage/agent-sandbox-image/fedora-minimal:fedora-minimal-0.1.0 \
   .
 ```
 

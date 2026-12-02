@@ -53,10 +53,10 @@ docker pull ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 docker pull ghcr.io/felstormrage/agent-sandbox-image/cms:cms-latest
 
 # Full Kairos sandbox host
-docker pull ghcr.io/felstormrage/agent-sandbox-image:kairos-latest
+docker pull ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-latest
 
 # Minimal Fedora bootc sandbox host
-docker pull ghcr.io/felstormrage/agent-sandbox-image:fedora-minimal-latest
+docker pull ghcr.io/felstormrage/agent-sandbox-image/fedora-minimal:fedora-minimal-latest
 ```
 
 ## Build the OpenCode sandbox

@@ -7,11 +7,30 @@ sudoers="${repo_root}/rootfs/etc/sudoers.d/sudoers"
 sshd_hardening="${repo_root}/rootfs/etc/ssh/sshd_config.d/00-sandbox-hardening.conf"
 zoxide_fish="${repo_root}/rootfs/usr/share/fish/vendor_conf.d/zoxide.fish"
 box="${repo_root}/scripts/box/box"
+workflow="${repo_root}/.github/workflows/build.yml"
+kairos_updater="${repo_root}/kairos/rootfs/usr/bin/kairos-auto-update"
 
 if ! grep -Fqx \
     '  ghcr.io/felstormrage/agent-sandbox-image/opencode:latest' \
     "${box}"; then
     echo "box does not use the published OpenCode image reference" >&2
+    exit 1
+fi
+
+kairos_promotion_image="$(
+    sed -n '/- name: Promote kairos-latest/,/docker buildx imagetools create/p' \
+        "${workflow}" | sed -n 's/^ *IMAGE: //p'
+)"
+if [[ "${kairos_promotion_image}" != \
+      '${{ env.REGISTRY }}/${{ steps.image.outputs.name }}/kairos' ]]; then
+    echo "Kairos promotion does not use the published package" >&2
+    exit 1
+fi
+
+if ! grep -Fqx \
+    'image="ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-latest"' \
+    "${kairos_updater}"; then
+    echo "Kairos auto-updater does not use the published package" >&2
     exit 1
 fi
 

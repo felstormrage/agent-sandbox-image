@@ -36,7 +36,7 @@ host checks the published `kairos-latest` image automatically (see
 
 ```sh
 sudo kairos-agent upgrade \
-  --source oci:ghcr.io/felstormrage/agent-sandbox-image:kairos-latest
+  --source oci:ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-latest
 ```
 
 ## Build
@@ -45,7 +45,7 @@ sudo kairos-agent upgrade \
 docker build --platform linux/amd64 \
   -f kairos/Containerfile \
   --build-arg VERSION=0.1.0 \
-  -t ghcr.io/felstormrage/agent-sandbox-image:kairos-0.1.0 \
+  -t ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-0.1.0 \
   .
 ```
 
@@ -83,7 +83,7 @@ with up to one hour of random delay and catches up after downtime. The weekly
 image build means an update normally appears on Monday, but the daily check also
 picks up a late or re-run build without waiting another week. The timer reads the
 `org.opencontainers.image.version` label from
-`ghcr.io/felstormrage/agent-sandbox-image:kairos-latest` with `skopeo` and
+`ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-latest` with `skopeo` and
 compares it with `KAIROS_VERSION` in `/etc/kairos-release`.
 
 - If the versions match, the check exits without downloading or rebooting.
@@ -144,7 +144,7 @@ needs one manual upgrade before automatic updates begin:
 
 ```sh
 sudo kairos-agent upgrade \
-  --source oci:ghcr.io/felstormrage/agent-sandbox-image:kairos-latest
+  --source oci:ghcr.io/felstormrage/agent-sandbox-image/kairos:kairos-latest
 ```
 
 Images from before the updater moved to `/usr/bin` are handled by
