@@ -278,9 +278,10 @@ itself a VM.
 
 ## CI
 
-`.github/workflows/build.yml` builds all three image families and pushes them to
-GHCR on pushes to `main`, version tags, manual runs, and a weekly schedule. Pull
-requests build without pushing or creating disk artifacts.
+`.github/workflows/build.yml` builds affected image families on pushes and pull
+requests, leaving unrelated build jobs skipped. Changes to the workflow, version
+tags, manual runs, and the weekly schedule still build everything. Pull requests
+build affected images without pushing or creating disk artifacts.
 
 The `build` job produces the minimal multi-arch OpenCode sandbox; the
 `build-cms` job then layers `opencode/cms.Dockerfile` on that run's

@@ -29,6 +29,108 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  changes:
+    name: Detect changed image families
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      opencode: ${{ steps.filter.outputs.opencode }}
+      cms: ${{ steps.filter.outputs.cms }}
+      kairos: ${{ steps.filter.outputs.kairos }}
+      fedora: ${{ steps.filter.outputs.fedora }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Select affected image families
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+
+          force_all=false
+          case "${GITHUB_EVENT_NAME}" in
+            schedule|workflow_dispatch)
+              force_all=true
+              ;;
+            push)
+              # Tags and the initial commit do not have a useful before commit,
+              # so rebuild everything just as the previous workflow did.
+              if [[ "${GITHUB_REF_TYPE}" == "tag" || "${BASE_SHA}" =~ ^0+$ ]]; then
+                force_all=true
+              fi
+              ;;
+          esac
+
+          # A force-pushed branch can reference a commit that is no longer
+          # reachable from the fetched history. Rebuild all in that case.
+          if [ "${force_all}" = false ] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            force_all=true
+          fi
+
+          opencode=false
+          cms=false
+          kairos=false
+          fedora_minimal=false
+
+          if [ "${force_all}" = true ]; then
+            opencode=true
+            cms=true
+            kairos=true
+            fedora_minimal=true
+            changed_files="all (full rebuild requested)"
+          else
+            changed_files="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
+            echo "Changed files:"
+            printf '%s\n' "${changed_files}"
+
+            while IFS= read -r path; do
+              case "${path}" in
+                .github/workflows/build.yml)
+                  opencode=true
+                  cms=true
+                  kairos=true
+                  fedora_minimal=true
+                  ;;
+                opencode/minimal.Dockerfile)
+                  opencode=true
+                  cms=true
+                  ;;
+                opencode/cms.Dockerfile)
+                  cms=true
+                  opencode=true
+                  ;;
+                opencode/*)
+                  opencode=true
+                  cms=true
+                  ;;
+                rootfs/*)
+                  kairos=true
+                  fedora_minimal=true
+                  ;;
+                kairos/*)
+                  kairos=true
+                  ;;
+                scripts/vm/*)
+                  kairos=true
+                  fedora_minimal=true
+                  ;;
+                fedora-minimal/*)
+                  fedora_minimal=true
+                  ;;
+              esac
+            done <<< "${changed_files}"
+          fi
+
+          echo "opencode=${opencode}" >> "${GITHUB_OUTPUT}"
+          echo "cms=${cms}" >> "${GITHUB_OUTPUT}"
+          echo "kairos=${kairos}" >> "${GITHUB_OUTPUT}"
+          echo "fedora=${fedora_minimal}" >> "${GITHUB_OUTPUT}"
+
   lint:
     name: Validate shell and config
     runs-on: ubuntu-24.04
@@ -73,7 +175,8 @@ jobs:
           PY
 
   build:
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.opencode == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -159,7 +262,8 @@ jobs:
 
   build-cms:
     name: Build CMS image
-    needs: build
+    needs: [changes, build]
+    if: needs.changes.outputs.cms == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -232,7 +336,8 @@ jobs:
 
   build-kairos:
     name: Build Kairos image
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.kairos == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -424,7 +529,8 @@ jobs:
 
   build-fedora-minimal:
     name: Build Fedora minimal image
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.fedora == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -634,10 +740,19 @@ jobs:
 
   publish-release:
     name: Publish release with QCOW2 artifacts
-    needs: [build-kairos, build-fedora-minimal]
+    needs: [changes, lint, build-kairos, build-fedora-minimal]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    if: github.event_name != 'pull_request'
+    if: >-
+      ${{
+        always() &&
+        github.event_name != 'pull_request' &&
+        needs.changes.result == 'success' &&
+        needs.lint.result == 'success' &&
+        (needs.changes.outputs.kairos == 'true' || needs.changes.outputs.fedora == 'true') &&
+        (needs.build-kairos.result == 'success' || needs.build-kairos.result == 'skipped') &&
+        (needs.build-fedora-minimal.result == 'success' || needs.build-fedora-minimal.result == 'skipped')
+      }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -668,6 +783,7 @@ jobs:
       # Buildx provenance artifacts whose names are not relevant to the release.
       # Keep the large downloads sequential to reduce runner and service pressure.
       - name: Download Kairos qcow2 artifact
+        if: needs.changes.outputs.kairos == 'true'
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
         with:
           pattern: kairos-*-amd64-qcow2
@@ -675,6 +791,7 @@ jobs:
           merge-multiple: true
 
       - name: Download Fedora minimal qcow2 artifact
+        if: needs.changes.outputs.fedora == 'true'
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
         with:
           pattern: fedora-minimal-*-amd64-qcow2
@@ -682,11 +799,25 @@ jobs:
           merge-multiple: true
 
       - name: Prepare release artifacts
+        env:
+          EXPECT_KAIROS: ${{ needs.changes.outputs.kairos }}
+          EXPECT_FEDORA: ${{ needs.changes.outputs.fedora }}
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
 
-          for host in kairos fedora-minimal; do
+          expected=0
+          hosts=()
+          if [ "${EXPECT_KAIROS}" = "true" ]; then
+            hosts+=(kairos)
+            expected=$((expected + 1))
+          fi
+          if [ "${EXPECT_FEDORA}" = "true" ]; then
+            hosts+=(fedora-minimal)
+            expected=$((expected + 1))
+          fi
+
+          for host in "${hosts[@]}"; do
             find "artifacts/${host}" -maxdepth 1 -type f -name '*.qcow2' \
               -exec cp {} release-artifacts/ \;
 
@@ -697,8 +828,8 @@ jobs:
           done
 
           qcow_count="$(find release-artifacts -maxdepth 1 -type f -name '*.qcow2' | wc -l)"
-          if [ "${qcow_count}" -ne 2 ]; then
-            echo "Expected 2 qcow2 artifacts, found ${qcow_count}" >&2
+          if [ "${qcow_count}" -ne "${expected}" ]; then
+            echo "Expected ${expected} qcow2 artifacts, found ${qcow_count}" >&2
             find artifacts release-artifacts -maxdepth 2 -type f >&2
             exit 1
           fi
@@ -719,11 +850,11 @@ jobs:
           body: |
             ## Build Artifacts
 
-            This release contains VM disk images (QCOW2 format) for the sandbox environment.
+            This release contains the VM disk images (QCOW2 format) produced by changed host image families.
 
             ### Contents
-            - **kairos-\*.qcow2** - Fedora-based Kairos sandbox host
-            - **fedora-minimal-\*.qcow2** - Minimal Fedora bootc image
+            - **kairos-\*.qcow2** - Included when Kairos sources changed
+            - **fedora-minimal-\*.qcow2** - Included when Fedora Minimal sources changed
             - **SHA256SUMS** - Checksums for verification
             - **credentials-\*.txt** - User credentials for the images
 
