@@ -13,7 +13,7 @@
 # builds on its own:
 #
 #   docker build -f opencode/cms.Dockerfile -t opencode-cms .
-ARG BASE_IMAGE=ghcr.io/felstormrage/agent-sandbox-image:latest
+ARG BASE_IMAGE=ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 FROM ${BASE_IMAGE}
 
 # Automatic platform arguments, redeclared so they can be used in RUN.

@@ -47,10 +47,10 @@ runtime libraries, [Playwright](https://playwright.dev), and
 ## Pull
 
 ```sh
-docker pull ghcr.io/felstormrage/agent-sandbox-image:latest
+docker pull ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 
 # CMS variant (Chromium, Playwright, cloudflared)
-docker pull ghcr.io/felstormrage/agent-sandbox-image:cms-latest
+docker pull ghcr.io/felstormrage/agent-sandbox-image/cms:cms-latest
 
 # Full Kairos sandbox host
 docker pull ghcr.io/felstormrage/agent-sandbox-image:kairos-latest
@@ -232,7 +232,7 @@ msb run -t --name "$project_name" --replace \
   --mount-named "${project_name}-cache:/root/.cache/opencode" \
   "${secret_args[@]}" \
   --secret-violation-action block \
-  ghcr.io/felstormrage/agent-sandbox-image:latest
+  ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 ```
 
 For a shell instead of the TUI, keep the `secret_args` setup above and change the
@@ -245,7 +245,7 @@ msb run -t --name "$project_name" --replace \
   "${secret_args[@]}" \
   --secret-violation-action block \
   --entrypoint /bin/bash \
-  ghcr.io/felstormrage/agent-sandbox-image:latest
+  ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 ```
 
 ## CI

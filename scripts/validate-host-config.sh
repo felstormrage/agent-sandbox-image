@@ -6,6 +6,14 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sudoers="${repo_root}/rootfs/etc/sudoers.d/sudoers"
 sshd_hardening="${repo_root}/rootfs/etc/ssh/sshd_config.d/00-sandbox-hardening.conf"
 zoxide_fish="${repo_root}/rootfs/usr/share/fish/vendor_conf.d/zoxide.fish"
+box="${repo_root}/scripts/box/box"
+
+if ! grep -Fqx \
+    '  ghcr.io/felstormrage/agent-sandbox-image/opencode:latest' \
+    "${box}"; then
+    echo "box does not use the published OpenCode image reference" >&2
+    exit 1
+fi
 
 if grep -Fq '${USERNAME}' "${sudoers}"; then
     echo "sudoers contains an unresolved USERNAME placeholder" >&2
@@ -53,4 +61,4 @@ for containerfile in \
     }
 done
 
-echo "Host image configuration is valid"
+echo "Host and box configuration is valid"

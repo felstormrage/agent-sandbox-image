@@ -67,4 +67,4 @@ msb run -t --name "$project_name" --replace \
   --mount-named "${project_name}-cache:/root/.cache/opencode" \
   "${secret_args[@]}" \
   --secret-violation-action block \
-  ghcr.io/felstormrage/agent-sandbox-image:latest
+  ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
