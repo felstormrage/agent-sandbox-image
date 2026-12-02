@@ -20,6 +20,8 @@ credential details.
 - `.github/workflows/build.yml` builds, publishes, and packages all three image
   families.
 - `opencode/` contains the minimal and CMS sandbox Dockerfiles.
+- `scripts/box/` contains an installable `box` wrapper for running the OpenCode
+  sandbox with microsandbox.
 - `kairos/` contains the full Kairos host image and its cloud config.
 - `fedora-minimal/` contains the Fedora bootc host image and its
   `bootc-image-builder` config.
@@ -183,6 +185,15 @@ The image's entrypoint is `opencode` and its working directory is `/workspace`.
 Like the original `box` sandbox, it runs as root; treat the VM as disposable.
 
 ## Use with microsandbox
+
+A ready-to-install wrapper is available at [`scripts/box/box`](scripts/box/box):
+
+```sh
+install -Dm755 scripts/box/box ~/.local/bin/box
+```
+
+Run it from a project root containing `.git`, `package.json`, `pyproject.toml`,
+`Cargo.toml`, or `go.mod`.
 
 The old `box` script bootstrapped Debian on every launch. With this image that
 is no longer needed: the packages and OpenCode binary are already baked in.

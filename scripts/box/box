@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# box - run OpenCode in a disposable microsandbox VM at the current project root.
+#
+# Install: ~/.local/bin/box (chmod +x)
+# Requires: msb (microsandbox CLI) on PATH
+
+set -euo pipefail
+
+dir="$(pwd -P)"
+project_name="opencode-$(basename "$dir" | tr -cd 'a-zA-Z0-9_-')"
+
+# 1. Block high-risk directories.
+case "$dir" in
+  /|"$HOME"|/Users|/home|/tmp|/var|/etc)
+    echo "Error: Refusing to run in restricted directory: $dir" >&2
+    exit 1
+    ;;
+esac
+
+# 2. Require a project indicator in the current directory.
+if [[ ! -e .git && ! -f package.json && ! -f pyproject.toml && ! -f Cargo.toml && ! -f go.mod ]]; then
+  echo "Error: '$dir' does not look like a project root (no .git or project manifest found)." >&2
+  exit 1
+fi
+
+if ! command -v msb >/dev/null 2>&1; then
+  echo "Error: msb (microsandbox CLI) is required but was not found on PATH." >&2
+  exit 1
+fi
+
+# 3. Ensure the global skills directory exists before mounting it.
+mkdir -p "$HOME/.agents/skills"
+
+# 4. Optionally mount a project-local .agents/skills directory read-only too.
+extra_mounts=()
+if [[ -d "$dir/.agents/skills" ]]; then
+  extra_mounts+=(--mount-dir "$dir/.agents/skills:/workspace/.agents/skills:ro")
+fi
+
+# 5. Bind only credentials that are present in the host environment. Microsandbox
+# keeps placeholders inert inside the guest and permits the real value only for
+# the API host declared here.
+secret_args=()
+while read -r variable host; do
+  if [[ -n "${!variable:-}" ]]; then
+    secret_args+=(--secret "$variable@$host")
+  fi
+done <<'EOF'
+OPENCODE_API_KEY opencode.ai
+OPENAI_API_KEY api.openai.com
+ANTHROPIC_API_KEY api.anthropic.com
+OPENROUTER_API_KEY openrouter.ai
+XAI_API_KEY api.x.ai
+KILOCODE_API_KEY api.kilo.ai
+EOF
+
+# 6. Run the prebuilt image; no in-guest package bootstrap is necessary.
+msb run -t --name "$project_name" --replace \
+  --cpus 2 --memory 2G --root-disk 4G \
+  --mount-dir "$dir:/workspace:rw" \
+  --workdir /workspace \
+  --mount-dir "$HOME/.agents/skills:/root/.agents/skills:ro" \
+  "${extra_mounts[@]}" \
+  --mount-named "opencode-config:/root/.config/opencode" \
+  --mount-named "${project_name}-data:/root/.local/share/opencode" \
+  --mount-named "${project_name}-state:/root/.local/state/opencode" \
+  --mount-named "${project_name}-cache:/root/.cache/opencode" \
+  "${secret_args[@]}" \
+  --secret-violation-action block \
+  ghcr.io/felstormrage/agent-sandbox-image:latest
