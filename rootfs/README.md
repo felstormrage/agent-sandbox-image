@@ -9,6 +9,8 @@ rootfs/
 ├── etc/profile.d/
 │   └── zz-fish-interactive.sh            # Interactive bash hands off to fish
 ├── etc/sudoers.d/sudoers                 # Passwordless sudo for wheel
+├── etc/ssh/sshd_config.d/
+│   └── 00-sandbox-hardening.conf         # Key-only SSH and no root login
 ├── usr/bin/
 │   ├── install-homebrew                  # Pinned Homebrew installer
 │   └── install-ssh-sync                  # Pinned SSH sync installer
@@ -34,6 +36,8 @@ rootfs/
 
 ### Configuration Files
 - **sudoers/sudoers**: Passwordless sudo for the `wheel` group
+- **ssh/sshd_config.d/00-sandbox-hardening.conf**: Disable SSH password,
+  keyboard-interactive, and root login; passwords remain available on serial console
 - **profile.d/zz-fish-interactive.sh**: Hand interactive bash sessions to fish
   while non-interactive shells stay bash
 - **journald.conf.d/size.conf**: Cap journald logs at 200M

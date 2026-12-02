@@ -4,6 +4,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sudoers="${repo_root}/rootfs/etc/sudoers.d/sudoers"
+sshd_hardening="${repo_root}/rootfs/etc/ssh/sshd_config.d/00-sandbox-hardening.conf"
 zoxide_fish="${repo_root}/rootfs/usr/share/fish/vendor_conf.d/zoxide.fish"
 
 if grep -Fq '${USERNAME}' "${sudoers}"; then
@@ -16,6 +17,16 @@ if ! grep -Fqx '%wheel ALL=(ALL) NOPASSWD: ALL' "${sudoers}"; then
     exit 1
 fi
 
+for directive in \
+    'PasswordAuthentication no' \
+    'KbdInteractiveAuthentication no' \
+    'PermitRootLogin no'; do
+    grep -Fqx "${directive}" "${sshd_hardening}" || {
+        echo "sshd hardening config is missing: ${directive}" >&2
+        exit 1
+    }
+done
+
 if ! grep -Fqx 'if type -q zoxide' "${zoxide_fish}"; then
     echo "zoxide fish integration does not tolerate first-boot installation ordering" >&2
     exit 1
@@ -24,6 +35,12 @@ fi
 grep -Fq 'run_check {sudo -n true} SUDO_POLICY' \
     "${repo_root}/scripts/smoke-test-qcow2.sh" || {
     echo "smoke test does not check the passwordless sudo contract" >&2
+    exit 1
+}
+
+grep -Fq 'grep -qix "passwordauthentication no"' \
+    "${repo_root}/scripts/smoke-test-qcow2.sh" || {
+    echo "smoke test's SSH policy check is case-sensitive" >&2
     exit 1
 }
 

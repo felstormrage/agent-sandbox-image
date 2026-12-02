@@ -9,6 +9,7 @@ agent-sandbox-image/
 ├── rootfs/                    # Shared across all images
 │   ├── etc/profile.d/zz-fish-interactive.sh
 │   ├── etc/sudoers.d/sudoers
+│   ├── etc/ssh/sshd_config.d/00-sandbox-hardening.conf
 │   ├── usr/bin/install-{homebrew,ssh-sync}
 │   ├── usr/lib/systemd/journald.conf.d/size.conf
 │   ├── usr/lib/tmpfiles.d/homebrew.conf

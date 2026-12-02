@@ -30,7 +30,7 @@ fi
 /usr/bin/podman info >/dev/null 2>&1 || fail "podman info failed"
 /usr/local/bin/runsc --version >/dev/null 2>&1 || fail "runsc is not runnable"
 /usr/local/bin/firecracker --version >/dev/null 2>&1 || fail "firecracker is not runnable"
-/usr/sbin/sshd -T 2>/dev/null | grep -q '^passwordauthentication no$' \
+/usr/sbin/sshd -T 2>/dev/null | grep -qix 'passwordauthentication no' \
     || fail "sshd password authentication is not disabled"
 
 echo "Kairos update healthcheck passed; clearing pending marker"

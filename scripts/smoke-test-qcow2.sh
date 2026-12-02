@@ -170,7 +170,7 @@ proc run_check {command label} {
 }
 
 run_check {sudo -n true} SUDO_POLICY
-run_check {sudo -n /usr/sbin/sshd -T | grep -qx "passwordauthentication no"} SSH_POLICY
+run_check {sudo -n /usr/sbin/sshd -T | grep -qix "passwordauthentication no"} SSH_POLICY
 run_check {systemctl is-active --quiet sshd} SSHD_ACTIVE
 
 if {$env(SMOKE_FLAVOR) eq "kairos"} {
