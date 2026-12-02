@@ -11,7 +11,9 @@ options, the script asks for the VM's basic settings.
 
 Options:
   --image <kairos|fedora-minimal>   Guest image type
-  --source <path-or-url>             QCOW2 path or direct download URL
+  --source <latest|path-or-url>      Release lookup, QCOW2 path, or direct URL
+  --repository <owner/repo>          Release repository (default:
+                                     felstormrage/agent-sandbox-image)
   --vmid <id>                       Proxmox VM ID
   --name <name>                     VM name
   --storage <storage>                VM image storage
@@ -85,6 +87,7 @@ PY
 
 IMAGE=""
 SOURCE=""
+RELEASE_REPOSITORY="${RELEASE_REPOSITORY:-felstormrage/agent-sandbox-image}"
 VMID=""
 NAME=""
 STORAGE=""
@@ -111,6 +114,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --image) IMAGE="${2:-}"; shift 2 ;;
     --source) SOURCE="${2:-}"; shift 2 ;;
+    --repository) RELEASE_REPOSITORY="${2:-}"; shift 2 ;;
     --vmid) VMID="${2:-}"; shift 2 ;;
     --name) NAME="${2:-}"; shift 2 ;;
     --storage) STORAGE="${2:-}"; shift 2 ;;
@@ -184,11 +188,16 @@ case "$IMAGE" in
   *) die "--image must be kairos or fedora-minimal" ;;
 esac
 
+[[ "$RELEASE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+  || die "--repository must use the owner/repo form"
 if [ -z "$SOURCE" ]; then
-  [ "$INTERACTIVE" -eq 1 ] || die "Set --source to a QCOW2 path or direct URL"
-  SOURCE="$(prompt 'QCOW2 path or direct URL' '')"
+  if [ "$INTERACTIVE" -eq 1 ]; then
+    SOURCE="$(prompt 'QCOW2 path, direct URL, or latest release' latest)"
+  else
+    SOURCE="latest"
+  fi
 fi
-[ -n "$SOURCE" ] || die "A QCOW2 path or URL is required"
+[ -n "$SOURCE" ] || die "A source of latest, a QCOW2 path, or a URL is required"
 
 if [ -z "$VMID" ]; then
   VMID="$(pvesh get /cluster/nextid)"
@@ -246,7 +255,93 @@ cleanup() {
 }
 trap cleanup EXIT
 
+curl_github() {
+  local url="$1"
+  shift
+  local args=(
+    --fail
+    --silent
+    --show-error
+    --location
+    --retry 3
+    --retry-all-errors
+  )
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    args+=(--header "Authorization: Bearer ${GITHUB_TOKEN}")
+  fi
+  args+=(--header "Accept: application/vnd.github+json")
+  curl "${args[@]}" "$@" "$url"
+}
+
+resolve_latest_release() {
+  local image="$1"
+  local releases="$2"
+  python3 - "$image" "$releases" <<'PY'
+import json
+import re
+import sys
+
+image, path = sys.argv[1:]
+with open(path, encoding="utf-8") as stream:
+    releases = json.load(stream)
+pattern = re.compile(rf"^{re.escape(image)}-.+-amd64\.qcow2$")
+for release in releases:
+    if release.get("draft"):
+        continue
+    assets = release.get("assets", [])
+    disk = next((asset for asset in assets if pattern.fullmatch(asset["name"])), None)
+    if disk is None:
+        continue
+    checksum = next((asset for asset in assets if asset["name"] == "SHA256SUMS"), None)
+    credentials = next(
+        (asset for asset in assets if asset["name"] == f"credentials-{image}.txt"),
+        None,
+    )
+    print(release["tag_name"])
+    print(disk["name"])
+    print(disk["browser_download_url"])
+    print(checksum["browser_download_url"] if checksum else "")
+    print(credentials["browser_download_url"] if credentials else "")
+    break
+PY
+}
+
+CREDENTIALS_FILE=""
 case "$SOURCE" in
+  latest)
+    TMPDIR="$(mktemp -d /var/tmp/agent-sandbox-image.XXXXXX)"
+    releases_file="$TMPDIR/releases.json"
+    echo "Finding the latest ${IMAGE} QCOW2 release in ${RELEASE_REPOSITORY}..."
+    curl_github "https://api.github.com/repos/${RELEASE_REPOSITORY}/releases?per_page=100" \
+      --output "$releases_file"
+    mapfile -t release_data < <(resolve_latest_release "$IMAGE" "$releases_file")
+    [ "${#release_data[@]}" -eq 5 ] \
+      || die "No recent release in ${RELEASE_REPOSITORY} contains a ${IMAGE} QCOW2 artifact"
+    release_tag="${release_data[0]}"
+    asset_name="${release_data[1]}"
+    disk_url="${release_data[2]}"
+    checksum_url="${release_data[3]}"
+    credentials_url="${release_data[4]}"
+    [[ "$asset_name" == "${IMAGE}-"*-amd64.qcow2 ]] || die "Release returned an invalid asset name"
+    QCOW="$TMPDIR/$asset_name"
+    echo "Downloading $asset_name from $release_tag..."
+    curl_github "$disk_url" --output "$QCOW"
+
+    if [ -n "$checksum_url" ]; then
+      echo "Downloading and verifying SHA256SUMS..."
+      curl_github "$checksum_url" --output "$TMPDIR/SHA256SUMS"
+      (cd "$TMPDIR" && sha256sum --ignore-missing -c SHA256SUMS) \
+        || die "Checksum verification failed"
+    else
+      echo "Warning: $release_tag does not contain SHA256SUMS; relying on qemu-img validation" >&2
+    fi
+
+    if [ -n "$credentials_url" ]; then
+      CREDENTIALS_FILE="/var/tmp/agent-sandbox-image-${VMID}-${IMAGE}-credentials.txt"
+      curl_github "$credentials_url" --output "$CREDENTIALS_FILE"
+      chmod 0600 "$CREDENTIALS_FILE"
+    fi
+    ;;
   http://*|https://*)
     TMPDIR="$(mktemp -d /var/tmp/agent-sandbox-image.XXXXXX)"
     QCOW="$TMPDIR/${IMAGE}.qcow2"
@@ -269,7 +364,8 @@ if [ "$DISK_SIZE" -lt "$minimum_image_size" ]; then
 fi
 qemu-img check -q "$QCOW" || die "qemu-img check failed"
 
-if [[ "$SOURCE" != http://* && "$SOURCE" != https://* ]] && [ -f "$(dirname "$QCOW")/SHA256SUMS" ]; then
+if [[ "$SOURCE" != latest && "$SOURCE" != http://* && "$SOURCE" != https://* ]] \
+  && [ -f "$(dirname "$QCOW")/SHA256SUMS" ]; then
   echo "Verifying SHA256SUMS..."
   (cd "$(dirname "$QCOW")" && sha256sum --ignore-missing -c SHA256SUMS) \
     || die "Checksum verification failed"
@@ -353,7 +449,12 @@ else
   echo "VM $VMID created successfully but was not started."
 fi
 echo "Open its console with: qm terminal $VMID"
-echo "Login user: nithin (password is in the release credentials file; SSH is key-only)"
+echo "Login user: nithin (SSH is key-only)"
+if [ -n "$CREDENTIALS_FILE" ]; then
+  echo "Console credentials: $CREDENTIALS_FILE (mode 0600)"
+else
+  echo "Console password: use the credentials file from the release"
+fi
 if [ "$IMAGE" = kairos ]; then
   echo "Kairos note: Firecracker requires /dev/kvm. Enable nested virtualization if Proxmox itself is virtualized."
 fi
