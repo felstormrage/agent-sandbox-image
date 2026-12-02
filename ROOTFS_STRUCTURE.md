@@ -42,18 +42,20 @@ Files unique to one image:
 
 ### Variable Substitution
 Files that contain `${USERNAME}` are parameterized:
-- `rootfs/etc/sudoers.d/sudoers`
 - `rootfs/usr/lib/tmpfiles.d/homebrew.conf`
 - `kairos/rootfs/usr/lib/systemd/system/brew-firstboot.service`
 - `kairos/rootfs/usr/lib/systemd/system/ssh-sync-firstboot.service`
 - `fedora-minimal/rootfs/usr/lib/systemd/system/brew-firstboot.service`
 - `fedora-minimal/rootfs/usr/lib/systemd/system/ssh-sync-firstboot.service`
 
-Containerfiles substitute at build time:
+Containerfiles substitute these placeholders at build time:
 ```dockerfile
 ARG USERNAME=nithin
-sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers
+RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
+    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
+
+The shared sudoers rule targets `wheel`, so it needs no username substitution.
 
 ### Pinned Hashes
 Installer scripts must include SHA256 verification:
@@ -75,8 +77,9 @@ COPY rootfs/ /
 # Copy image-specific files (overrides shared if names conflict)
 COPY {image-name}/rootfs/ /
 
-# Substitute variables in all config files
-RUN sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers
+# Substitute variables in username-dependent config files
+RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
+    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
 
 ### Variable Substitution

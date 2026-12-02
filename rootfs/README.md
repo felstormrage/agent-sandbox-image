@@ -8,7 +8,7 @@ This directory contains files shared across all sandbox image variants (fedora-m
 rootfs/
 ├── etc/profile.d/
 │   └── zz-fish-interactive.sh            # Interactive bash hands off to fish
-├── etc/sudoers.d/sudoers                 # Passwordless sudo for ${USERNAME}
+├── etc/sudoers.d/sudoers                 # Passwordless sudo for wheel
 ├── usr/bin/
 │   ├── install-homebrew                  # Pinned Homebrew installer
 │   └── install-ssh-sync                  # Pinned SSH sync installer
@@ -33,7 +33,7 @@ rootfs/
   - Hash: `ff802f3256eab6ae0ca0dae2daab53168f236b00f05c56387750f06a11a6edc1`
 
 ### Configuration Files
-- **sudoers/sudoers**: Passwordless sudo for `${USERNAME}` (parameterized)
+- **sudoers/sudoers**: Passwordless sudo for the `wheel` group
 - **profile.d/zz-fish-interactive.sh**: Hand interactive bash sessions to fish
   while non-interactive shells stay bash
 - **journald.conf.d/size.conf**: Cap journald logs at 200M
@@ -47,7 +47,8 @@ rootfs/
 ARG USERNAME=nithin
 COPY rootfs/ /
 COPY fedora-minimal/rootfs/ /
-RUN sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers /usr/lib/tmpfiles.d/homebrew.conf /usr/lib/systemd/system/*/service
+RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
+    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
 
 ### For kairos:
@@ -55,7 +56,8 @@ RUN sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers /usr/lib/tmpfil
 ARG USERNAME=nithin
 COPY rootfs/ /
 COPY kairos/rootfs/ /
-RUN sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers /usr/lib/systemd/system/*/service
+RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
+    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
 
 ## Why Shared?

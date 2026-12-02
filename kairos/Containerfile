@@ -107,7 +107,6 @@ COPY kairos/rootfs/ /
 
 # 6. Substitute the USERNAME argument into templated files.
 RUN set -eux; \
-    sed -i "s/\${USERNAME}/${USERNAME}/g" /etc/sudoers.d/sudoers; \
     sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/systemd/system/brew-firstboot.service; \
     sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/systemd/system/ssh-sync-firstboot.service; \
     sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/tmpfiles.d/homebrew.conf; \

@@ -49,6 +49,7 @@ jobs:
             bash -n "${script}"
           done
           shellcheck -S error scripts/*.sh rootfs/etc/profile.d/*.sh
+          ./scripts/validate-host-config.sh
 
       - name: Validate YAML, TOML, and JSON
         run: |

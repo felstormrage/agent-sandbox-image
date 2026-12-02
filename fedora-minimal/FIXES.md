@@ -72,7 +72,7 @@ rootfs/
 - `brew-firstboot.service` (User, Environment vars)
 - `ssh-sync-firstboot.service` (ExecStart script)
 - `tmpfiles.d/homebrew.conf` (directory ownership)
-- `sudoers.d/sudoers` (permissions)
+- `sudoers.d/sudoers` (uses the shared `wheel` group policy)
 
 **Benefits:**
 - Reusable Containerfile for different usernames
@@ -82,7 +82,7 @@ rootfs/
 ### 6. ✅ Automated Variable Substitution
 Added build step:
 ```dockerfile
-RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system /home -type f 2>/dev/null \
+RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
     -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
 This replaces all `${USERNAME}` placeholders with the actual ARG value at build time.

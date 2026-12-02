@@ -34,7 +34,8 @@ RUN set -eux; \
 COPY rootfs/ /
 COPY fedora-minimal/rootfs/ /
 RUN chmod 0755 /usr/bin/install-homebrew /usr/bin/install-ssh-sync /usr/bin/fedora-minimal-legacy-cleanup && \
-    chmod 0440 /etc/sudoers.d/sudoers
+    chmod 0440 /etc/sudoers.d/sudoers && \
+    visudo -cf /etc/sudoers
 
 # Substitute the USERNAME in configuration files.
 RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
