@@ -273,6 +273,31 @@ curl_github() {
   curl "${args[@]}" "$@" "$url"
 }
 
+curl_download() {
+  local url="$1"
+  local output="$2"
+  local args=(
+    --fail
+    --show-error
+    --location
+    --retry 3
+    --retry-all-errors
+    --progress-bar
+    --connect-timeout 30
+    --speed-limit 1024
+    --speed-time 60
+    --continue-at -
+    --output "$output"
+  )
+  if [[ "$url" == https://api.github.com/* ]] || [[ "$url" == https://github.com/* ]]; then
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+      args+=(--header "Authorization: Bearer ${GITHUB_TOKEN}")
+    fi
+    args+=(--header "Accept: application/vnd.github+json")
+  fi
+  curl "${args[@]}" "$url"
+}
+
 resolve_latest_release() {
   local image="$1"
   local releases="$2"
@@ -325,7 +350,7 @@ case "$SOURCE" in
     [[ "$asset_name" == "${IMAGE}-"*-amd64.qcow2 ]] || die "Release returned an invalid asset name"
     QCOW="$TMPDIR/$asset_name"
     echo "Downloading $asset_name from $release_tag..."
-    curl_github "$disk_url" --output "$QCOW"
+    curl_download "$disk_url" "$QCOW"
 
     if [ -n "$checksum_url" ]; then
       echo "Downloading and verifying SHA256SUMS..."
@@ -346,7 +371,7 @@ case "$SOURCE" in
     TMPDIR="$(mktemp -d /var/tmp/agent-sandbox-image.XXXXXX)"
     QCOW="$TMPDIR/${IMAGE}.qcow2"
     echo "Downloading $SOURCE..."
-    curl --fail --location --retry 3 --retry-all-errors --output "$QCOW" "$SOURCE"
+    curl_download "$SOURCE" "$QCOW"
     ;;
   *)
     QCOW="$(readlink -f -- "$SOURCE")"

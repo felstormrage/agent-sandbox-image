@@ -153,6 +153,7 @@ jobs:
           find scripts rootfs/etc/profile.d -type f -name '*.sh' -print0 | \
             xargs -0 shellcheck -S error
           ./scripts/ci/validate-host-config.sh
+          ./scripts/vm/test-create-proxmox-vm.sh
 
       - name: Validate YAML, TOML, and JSON
         run: |

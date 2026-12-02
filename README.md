@@ -259,9 +259,10 @@ sudo ./scripts/vm/create-proxmox-vm.sh
 
 By default, the helper finds the newest release that actually contains the
 selected image's QCOW2, so partial releases do not cause it to download the wrong
-or an outdated host image. You can also supply an extracted QCOW2 path or a
-direct URL with `--source`. Choose the VM ID, storage, resources, network, and
-display type. The recommended defaults are
+or an outdated host image. QCOW2 downloads show a progress bar, retry interrupted
+transfers from the partial file, and abort if the connection stalls for a minute.
+You can also supply an extracted QCOW2 path or a direct URL with `--source`.
+Choose the VM ID, storage, resources, network, and display type. The recommended defaults are
 UEFI/OVMF on `q35`, `host` CPU, `virtio-scsi-single`, an SSD-emulated SCSI disk
 with discard and IO thread, VirtIO networking, and `serial0` as the display.
 The serial display matches the `ttyS0` console enabled in both images; select
