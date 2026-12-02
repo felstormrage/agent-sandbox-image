@@ -45,11 +45,12 @@ jobs:
       - name: Validate shell scripts
         run: |
           set -euo pipefail
-          for script in scripts/*.sh rootfs/etc/profile.d/*.sh; do
+          while IFS= read -r -d '' script; do
             bash -n "${script}"
-          done
-          shellcheck -S error scripts/*.sh rootfs/etc/profile.d/*.sh
-          ./scripts/validate-host-config.sh
+          done < <(find scripts rootfs/etc/profile.d -type f -name '*.sh' -print0)
+          find scripts rootfs/etc/profile.d -type f -name '*.sh' -print0 | \
+            xargs -0 shellcheck -S error
+          ./scripts/ci/validate-host-config.sh
 
       - name: Validate YAML, TOML, and JSON
         run: |
@@ -394,7 +395,7 @@ jobs:
           qemu-img convert -c -f raw -O qcow2 "${raw}" "${qcow}"
           qemu-img info "${qcow}"
           qemu-img check "${qcow}"
-          ./scripts/smoke-test-qcow2.sh "${qcow}" "${password}" kairos
+          ./scripts/vm/smoke-test-qcow2.sh "${qcow}" "${password}" kairos
           rm -rf build/kairos build/kairos-cloud-config.yaml
 
           printf 'user: nithin\npassword: %s\n' "${password}" > build/artifacts/credentials.txt
@@ -595,7 +596,7 @@ jobs:
           fi
           qemu-img info "${test_qcow}"
           qemu-img check "${test_qcow}"
-          ./scripts/smoke-test-qcow2.sh "${test_qcow}" "${password}" fedora
+          ./scripts/vm/smoke-test-qcow2.sh "${test_qcow}" "${password}" fedora
           rm -rf build/fedora-minimal-test
 
           # Promote the moving channel only after the disk boots and passes.
@@ -616,7 +617,7 @@ jobs:
           install -m 0644 "${final_qcow}" "${output}"
           qemu-img info "${output}"
           qemu-img check "${output}"
-          ./scripts/smoke-test-qcow2.sh "${output}" "${password}" fedora
+          ./scripts/vm/smoke-test-qcow2.sh "${output}" "${password}" fedora
           rm -rf build/fedora-minimal build/fedora-minimal-config.toml
 
           printf 'user: nithin\npassword: %s\n' "${password}" > build/artifacts/credentials.txt

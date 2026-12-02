@@ -22,11 +22,12 @@ credential details.
 - `opencode/` contains the minimal and CMS sandbox Dockerfiles.
 - `scripts/box/` contains an installable `box` wrapper for running the OpenCode
   sandbox with microsandbox.
+- `scripts/vm/` contains the Proxmox VM creator and QCOW2 boot smoke test.
+- `scripts/ci/` contains repository and host-configuration validation used by
+  CI.
 - `kairos/` contains the full Kairos host image and its cloud config.
 - `fedora-minimal/` contains the Fedora bootc host image and its
   `bootc-image-builder` config.
-- `scripts/smoke-test-qcow2.sh` boots a host qcow2 under QEMU and checks the
-  basic host contract in CI.
 - `renovate.json` tracks the pinned base images and GitHub Actions.
 
 ## OpenCode sandbox image
@@ -247,6 +248,33 @@ msb run -t --name "$project_name" --replace \
   --entrypoint /bin/bash \
   ghcr.io/felstormrage/agent-sandbox-image/opencode:latest
 ```
+
+## Create a Proxmox VM
+
+Run the interactive helper as root on a Proxmox VE host:
+
+```sh
+sudo ./scripts/vm/create-proxmox-vm.sh
+```
+
+Supply the extracted QCOW2 path (or its direct download URL), then choose the VM
+ID, storage, resources, network, and display type. The recommended defaults are
+UEFI/OVMF on `q35`, `host` CPU, `virtio-scsi-single`, an SSD-emulated SCSI disk
+with discard and IO thread, VirtIO networking, and `serial0` as the display.
+The serial display matches the `ttyS0` console enabled in both images; select
+`std` or `virtio` if a graphical Proxmox console is preferred.
+
+The helper enables **start after creation** and **start at host boot** by default,
+so confirm those prompts if desired. It uses 4 cores/4 GiB/20 GiB for Kairos and
+2 cores/2 GiB/10 GiB for Fedora Minimal, never shrinking an imported disk, and
+checks the QCOW2 before importing it. Pass `--no-start` or `--no-onboot` to
+override the startup defaults. Run with `--help` for non-interactive options and
+hardware overrides.
+
+Both QCOW2 images log in as `nithin`; use the release password on the serial
+console and the configured SSH key over the network. Kairos needs `/dev/kvm` for
+Firecracker, so nested virtualization must be enabled when the Proxmox host is
+itself a VM.
 
 ## CI
 

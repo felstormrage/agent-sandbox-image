@@ -2,7 +2,7 @@
 # Validate host-image source configuration without requiring a container build.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sudoers="${repo_root}/rootfs/etc/sudoers.d/sudoers"
 sshd_hardening="${repo_root}/rootfs/etc/ssh/sshd_config.d/00-sandbox-hardening.conf"
 zoxide_fish="${repo_root}/rootfs/usr/share/fish/vendor_conf.d/zoxide.fish"
@@ -60,13 +60,13 @@ if ! grep -Fqx 'if type -q zoxide' "${zoxide_fish}"; then
 fi
 
 grep -Fq 'run_check {sudo -n true} SUDO_POLICY' \
-    "${repo_root}/scripts/smoke-test-qcow2.sh" || {
+    "${repo_root}/scripts/vm/smoke-test-qcow2.sh" || {
     echo "smoke test does not check the passwordless sudo contract" >&2
     exit 1
 }
 
 grep -Fq 'grep -qix "passwordauthentication no"' \
-    "${repo_root}/scripts/smoke-test-qcow2.sh" || {
+    "${repo_root}/scripts/vm/smoke-test-qcow2.sh" || {
     echo "smoke test's SSH policy check is case-sensitive" >&2
     exit 1
 }
