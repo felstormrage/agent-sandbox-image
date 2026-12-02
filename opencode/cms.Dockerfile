@@ -23,6 +23,8 @@ ARG TARGETPLATFORM
 LABEL org.opencontainers.image.title="opencode-cms-sandbox" \
       org.opencontainers.image.description="OpenCode CMS sandbox with Chromium runtime libraries, Playwright, and cloudflared"
 
+# Provider credentials are intentionally not inherited from the build. They
+# are injected only when microsandbox receives a matching, non-empty secret.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 
 # Chromium/Playwright runtime dependencies. Wolfi splits NSS into libnss (which

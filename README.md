@@ -186,8 +186,30 @@ Like the original `box` sandbox, it runs as root; treat the VM as disposable.
 
 The old `box` script bootstrapped Debian on every launch. With this image that
 is no longer needed: the packages and OpenCode binary are already baked in.
+Provider variables are intentionally not declared in the image. Microsandbox
+injects a variable only when the corresponding `--secret` binding is passed,
+so unset host credentials neither appear in the guest nor activate a provider.
+Each bound secret gets an inert `$MSB_*` placeholder, and microsandbox substitutes
+the real value outside the guest only for its allowed API host.
 
-```sh
+This Bash setup adds bindings only for credentials present in the host
+environment:
+
+```bash
+secret_args=()
+while read -r variable host; do
+  if [[ -n "${!variable:-}" ]]; then
+    secret_args+=(--secret "$variable@$host")
+  fi
+done <<'EOF'
+OPENCODE_API_KEY opencode.ai
+OPENAI_API_KEY api.openai.com
+ANTHROPIC_API_KEY api.anthropic.com
+OPENROUTER_API_KEY openrouter.ai
+XAI_API_KEY api.x.ai
+KILOCODE_API_KEY api.kilo.ai
+EOF
+
 msb run -t --name "$project_name" --replace \
   --cpus 2 --memory 2G --root-disk 4G \
   --mount-dir ./:/workspace:rw \
@@ -197,18 +219,19 @@ msb run -t --name "$project_name" --replace \
   --mount-named "${project_name}-data:/root/.local/share/opencode" \
   --mount-named "${project_name}-state:/root/.local/state/opencode" \
   --mount-named "${project_name}-cache:/root/.cache/opencode" \
-  --secret "OPENCODE_API_KEY@opencode.ai" \
+  "${secret_args[@]}" \
   --secret-violation-action block \
   ghcr.io/felstormrage/agent-sandbox-image:latest
 ```
 
-For a shell instead of the TUI:
+For a shell instead of the TUI, keep the `secret_args` setup above and change the
+command to:
 
-```sh
+```bash
 msb run -t --name "$project_name" --replace \
   --mount-dir ./:/workspace:rw \
   --workdir /workspace \
-  --secret "OPENCODE_API_KEY@opencode.ai" \
+  "${secret_args[@]}" \
   --secret-violation-action block \
   --entrypoint /bin/bash \
   ghcr.io/felstormrage/agent-sandbox-image:latest

@@ -67,6 +67,9 @@ RUN set -eux; \
         rm -rf "${smoke_home}" /tmp/opencode /tmp/.bun-*; \
     fi
 
+# Provider credentials are injected at sandbox creation time by microsandbox.
+# Do not add default key variables here: missing host credentials must remain
+# absent in the guest instead of appearing as active $MSB_* placeholders.
 ENV HOME=/root \
     SHELL=/bin/bash \
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
