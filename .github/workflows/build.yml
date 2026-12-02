@@ -635,7 +635,7 @@ jobs:
     name: Publish release with QCOW2 artifacts
     needs: [build-kairos, build-fedora-minimal]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     if: github.event_name != 'pull_request'
     steps:
       - name: Checkout
@@ -663,24 +663,50 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Download all artifacts
+      # Download only the VM disks produced by this workflow. Other jobs upload
+      # Buildx provenance artifacts whose names are not relevant to the release.
+      # Keep the large downloads sequential to reduce runner and service pressure.
+      - name: Download Kairos qcow2 artifact
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
         with:
-          path: artifacts
+          pattern: kairos-*-amd64-qcow2
+          path: artifacts/kairos
+          merge-multiple: true
+
+      - name: Download Fedora minimal qcow2 artifact
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          pattern: fedora-minimal-*-amd64-qcow2
+          path: artifacts/fedora-minimal
+          merge-multiple: true
 
       - name: Prepare release artifacts
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
-          
-          # Copy QCOW2 files and checksums
-          find artifacts -name "*.qcow2" -exec cp {} release-artifacts/ \;
-          find artifacts -name "SHA256SUMS" -exec cp {} release-artifacts/ \;
-          find artifacts -name "credentials.txt" -exec cp {} release-artifacts/credentials-{} \; 2>/dev/null || true
-          
-          # List what we're releasing
+
+          for host in kairos fedora-minimal; do
+            find "artifacts/${host}" -maxdepth 1 -type f -name '*.qcow2' \
+              -exec cp {} release-artifacts/ \;
+
+            if [ -f "artifacts/${host}/credentials.txt" ]; then
+              cp "artifacts/${host}/credentials.txt" \
+                "release-artifacts/credentials-${host}.txt"
+            fi
+          done
+
+          qcow_count="$(find release-artifacts -maxdepth 1 -type f -name '*.qcow2' | wc -l)"
+          if [ "${qcow_count}" -ne 2 ]; then
+            echo "Expected 2 qcow2 artifacts, found ${qcow_count}" >&2
+            find artifacts release-artifacts -maxdepth 2 -type f >&2
+            exit 1
+          fi
+
+          # Recreate one checksum file covering every disk in the release.
+          (cd release-artifacts && sha256sum ./*.qcow2 > SHA256SUMS)
+
           echo "Release artifacts:"
-          ls -lh release-artifacts/ || echo "No artifacts found"
+          ls -lh release-artifacts/
 
       - name: Create release with artifacts
         uses: softprops/action-gh-release@c062e08bd532815e2082a85e87e3ef29c3e6d191 # v2
