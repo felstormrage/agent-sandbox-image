@@ -721,9 +721,7 @@ jobs:
             exit 1
           fi
           output="build/artifacts/fedora-minimal-${{ steps.image.outputs.version }}-amd64.qcow2"
-          # Match the compressed Kairos release so allocated filesystem blocks do
-          # not unnecessarily inflate the Fedora download.
-          qemu-img convert -c -f qcow2 -O qcow2 "${final_qcow}" "${output}"
+          install -m 0644 "${final_qcow}" "${output}"
           qemu-img info "${output}"
           qemu-img check "${output}"
           ./scripts/vm/smoke-test-qcow2.sh "${output}" "${password}" fedora
