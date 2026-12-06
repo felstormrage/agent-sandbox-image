@@ -84,7 +84,8 @@ Set the repository secret `HOST_PASSWORD` to use a fixed console password. If it
 is not set, each run generates a random password and records it in
 `credentials.txt`. SSH is key-only: set the repository secret
 `HOST_SSH_PUBLIC_KEY` to the public key that should be authorized for `nithin`.
-CI replaces `__PASSWORD_HASH__` and `__SSH_PUBLIC_KEY__` before invoking
+If it is not set, CI uses a throwaway key and SSH works only after the
+first-boot SSH key sync fetches the GitHub account's keys. CI replaces `__PASSWORD_HASH__` and `__SSH_PUBLIC_KEY__` before invoking
 `bootc-image-builder`. To change the user or groups, edit `config.toml`.
 
 ## Boot in Proxmox

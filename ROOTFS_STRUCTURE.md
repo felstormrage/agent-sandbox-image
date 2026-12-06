@@ -49,12 +49,16 @@ Files that contain `${USERNAME}` are parameterized:
 - `fedora-minimal/rootfs/usr/lib/systemd/system/brew-firstboot.service`
 - `fedora-minimal/rootfs/usr/lib/systemd/system/ssh-sync-firstboot.service`
 
-Containerfiles substitute these placeholders at build time:
+Containerfiles substitute these placeholders at build time.
+`fedora-minimal/Containerfile` rewrites every file in those directories:
 ```dockerfile
 ARG USERNAME=nithin
 RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
     -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
 ```
+
+`kairos/Containerfile` lists the templated files explicitly (step 6), so a new
+templated file used by Kairos must also be added to that `sed` list.
 
 The shared sudoers rule targets `wheel`, so it needs no username substitution.
 

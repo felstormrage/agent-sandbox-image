@@ -1,5 +1,10 @@
 # Tool Installation Strategy: Bootc Layer vs Homebrew
 
+> **Status: implemented** in commit `12abccd` (Option B). The developer tools
+> now come from `rootfs/etc/homebrew-tools.txt` and are installed on first boot
+> by `install-homebrew`. The rest of this document is the original decision
+> record; its size and timing figures are estimates that were never measured.
+
 ## Executive Summary
 
 **Yes, it makes sense to move developer tools like `bat` to Homebrew.** This aligns with the principle of separating immutable OS layers from mutable development environments and is recommended for your sandbox images.
@@ -216,4 +221,4 @@ Customization: `brew install <my-tool>` or `brew remove <unwanted-tool>`
 
 **Document Purpose**: Decision record for tool installation strategy
 **Last Updated**: 2026-11-28
-**Status**: Ready for Implementation
+**Status**: Implemented (`12abccd`)

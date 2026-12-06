@@ -2,6 +2,11 @@
 
 This document outlines the bugs and improvements made to the fedora-minimal Containerfile.
 
+> This is a historical record. Since it was written, the files shared with the
+> Kairos image (installers, sudoers, sshd hardening, tmpfiles, fish
+> integration, journald) moved to the repository-level `rootfs/`; see
+> [`ROOTFS_STRUCTURE.md`](../ROOTFS_STRUCTURE.md) for the current layout.
+
 ## Critical Bugs Fixed
 
 ### 1. ✅ `Type=oneshot` + `Restart=on-failure` Conflict
@@ -101,14 +106,18 @@ This replaces all `${USERNAME}` placeholders with the actual ARG value at build 
 
 ## Testing
 
+The build context must be the repository root, because the Containerfile also
+copies the shared `rootfs/`.
+
 To build with a custom username:
 ```bash
 buildah build -t fedora-minimal:custom \
+  -f fedora-minimal/Containerfile \
   --build-arg USERNAME=myuser \
-  ./fedora-minimal
+  .
 ```
 
 To build with defaults:
 ```bash
-buildah build -t fedora-minimal:latest ./fedora-minimal
+buildah build -t fedora-minimal:latest -f fedora-minimal/Containerfile .
 ```

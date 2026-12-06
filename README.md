@@ -311,12 +311,22 @@ upgrading.
 
 Each artifact ZIP contains the qcow2, `SHA256SUMS`, and a `credentials.txt` for
 the `nithin` console login. Set the repository secret `HOST_SSH_PUBLIC_KEY` to
-the public key authorized for key-only SSH; it is required. Set
-`HOST_PASSWORD` to use a fixed console password; otherwise each run generates a
-random one. See
+the public key authorized for key-only SSH. It is optional so that forks can
+build: without it, CI bakes in a throwaway key (and logs a warning), and SSH
+works only after the first-boot SSH key sync fetches the GitHub account's keys.
+Set `HOST_PASSWORD` to use a fixed console password; otherwise each run
+generates a random one. See
 [`kairos/README.md`](kairos/README.md#weekly-qcow2-artifact) and
 [`fedora-minimal/README.md`](fedora-minimal/README.md#weekly-qcow2-artifact) for
 the download, boot, and update flow.
+
+`.github/workflows/cleanup.yml` runs daily. It deletes snapshot prereleases
+older than 30 days (versioned releases are kept) and uses
+`ghcr-cleanup-action` to delete untagged and orphaned GHCR image versions older
+than 30 days. It understands multi-arch indexes, attestations, and cosign
+signatures, so the parts of a tagged image are kept; tagged images are never
+deleted. Manual runs default to a dry run. Workflow artifacts expire through
+their 30-day retention.
 
 If the GHCR package is private after the first publish, change its visibility in
 the package settings if you want anonymous pulls.
