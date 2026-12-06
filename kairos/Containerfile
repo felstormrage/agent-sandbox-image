@@ -14,7 +14,6 @@ FROM fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e38176
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG VERSION=0.1.0
-ARG USERNAME=nithin
 
 # Pinned cosign used by the automatic updater to verify the image before
 # staging an upgrade. Update the version and checksum together.
@@ -105,12 +104,10 @@ COPY rootfs/ /
 # Copy kairos-specific files from kairos/rootfs.
 COPY kairos/rootfs/ /
 
-# 6. Substitute the USERNAME argument into templated files.
+# 6. Set executable permissions. No file in the image is templated with a
+# username: first-boot scripts resolve the admin account (UID 1000) at runtime.
 RUN set -eux; \
-    sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/systemd/system/brew-firstboot.service; \
-    sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/systemd/system/ssh-sync-firstboot.service; \
-    sed -i "s/\${USERNAME}/${USERNAME}/g" /usr/lib/tmpfiles.d/homebrew.conf; \
-    chmod 0755 /usr/bin/install-homebrew /usr/bin/install-ssh-sync; \
+    chmod 0755 /usr/bin/install-homebrew /usr/bin/brew-firstboot /usr/bin/ssh-key-sync; \
     chmod 0755 /usr/bin/kairos-auto-update /usr/bin/kairos-update-healthcheck /usr/bin/kairos-legacy-cleanup; \
     chmod 0440 /etc/sudoers.d/sudoers
 
@@ -128,7 +125,7 @@ RUN systemctl enable \
     sshd.service \
     serial-getty@ttyS0.service \
     brew-firstboot.service \
-    ssh-sync-firstboot.service \
+    ssh-key-sync.timer \
     kairos-auto-update.timer \
     kairos-update-healthcheck.timer
 

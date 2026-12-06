@@ -15,7 +15,8 @@ Included:
   related CLI tools
 - `/bin/bash` as the account shell; interactive sessions hand off to `fish`
 - Homebrew installed on first boot into `/home/linuxbrew`
-- SSH key sync installed on first boot
+- SSH key sync timer (`ssh-key-sync.timer`), which copies the GitHub account's
+  public keys into `/etc/ssh/authorized_keys.d/`
 - Automatic updates from the published `kairos-latest` image
 - Serial console on `ttyS0`, key-only SSH, and root SSH login disabled
 - SELinux enabled in permissive mode; move to enforcing after validating the
@@ -67,15 +68,15 @@ The artifact ZIP contains:
 
 - `kairos-<version>-amd64.qcow2`
 - `SHA256SUMS`
-- `credentials.txt` with the `nithin` password for this run
 
-Set the repository secret `HOST_PASSWORD` to use a fixed console password. If it
-is not set, each run generates a random password and records it in
-`credentials.txt`. SSH is key-only: set the repository secret
-`HOST_SSH_PUBLIC_KEY` to the public key that should be authorized for `nithin`.
-If it is not set, CI uses a throwaway key and SSH works only after the
-first-boot SSH key sync fetches the GitHub account's keys. CI replaces `__PASSWORD_HASH__` and `__SSH_PUBLIC_KEY__` before booting
-AuroraBoot. To change the user or groups, edit `cloud-config.yaml`.
+Both disk builds require the repository variable `HOST_USER` (the admin
+account name) and the repository secret `HOST_PASSWORD` (its console
+password); the build fails without them. SSH is key-only: set the repository
+secret `HOST_SSH_PUBLIC_KEY` to the public key that should be authorized for
+`HOST_USER`. If it is not set, SSH depends on the first-boot SSH key sync,
+which fetches the GitHub account's keys. CI replaces `__USERNAME__`,
+`__PASSWORD_HASH__`, and `__SSH_PUBLIC_KEY__` before booting
+AuroraBoot. To change the groups or shell, edit `cloud-config.yaml`.
 
 ## Automatic updates
 
@@ -167,10 +168,10 @@ sudo systemctl edit kairos-auto-update.timer
 4. Give the VM at least 4 GB of RAM and 20 GB of disk. Firecracker needs
    `/dev/kvm`, so enable nested virtualization on the Proxmox host if the VM
    runs inside another VM.
-5. Log in at the serial console as `nithin` with the password from
-   `credentials.txt`, or over SSH with the key configured in
-   `HOST_SSH_PUBLIC_KEY`. The first boot installs Homebrew and the SSH key sync
-   service.
+5. Log in at the serial console as `HOST_USER` with the `HOST_PASSWORD` used
+   for the build, or over SSH with the key configured in
+   `HOST_SSH_PUBLIC_KEY`. The first boot installs Homebrew and enables the SSH
+   key sync timer.
 
 The qcow2 is already installed. The `install:` block in `cloud-config.yaml`
 drives AuroraBoot's unattended install and enables key-only SSH, SELinux, and

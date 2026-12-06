@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync SSH authorized_keys from GitHub at boot and hourly
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

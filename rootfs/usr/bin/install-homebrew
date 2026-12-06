@@ -39,10 +39,16 @@ if [ -f /etc/homebrew-tools.txt ]; then
     eval "$("${brew_bin}" shellenv)" 2>/dev/null || true
     
     echo "Installing tools: $(tr '\n' ' ' < /etc/homebrew-tools.txt)" >&2
-    # Install tools with timeout, don't fail if one fails
-    timeout 3600 "${brew_bin}" install $(cat /etc/homebrew-tools.txt) 2>&1 || {
+    # Install tools with timeout; a failure is retried on the next boot
+    # because the completion marker is only written on success.
+    tools_ok=1
+    if ! timeout 3600 "${brew_bin}" install $(cat /etc/homebrew-tools.txt) 2>&1; then
       echo "Warning: Some tools failed to install, but continuing" >&2
-    }
+      tools_ok=0
+    fi
+    if [ "${tools_ok}" -eq 1 ]; then
+      touch /home/linuxbrew/.linuxbrew/.tools-installed
+    fi
     echo "Homebrew tools installation completed" >&2
   else
     echo "Error: Homebrew binary not found at ${brew_bin}" >&2

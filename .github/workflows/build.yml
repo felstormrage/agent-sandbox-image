@@ -369,6 +369,27 @@ jobs:
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
+      - name: Require host account settings
+        if: github.event_name != 'pull_request'
+        env:
+          HOST_USER: ${{ vars.HOST_USER }}
+          HOST_PASSWORD: ${{ secrets.HOST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [ -z "${HOST_USER}" ]; then
+            echo "::error title=HOST_USER not set::Set the repository variable HOST_USER to the admin account name."
+            missing=1
+          elif [[ ! "${HOST_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || [ "${HOST_USER}" = root ]; then
+            echo "::error title=HOST_USER invalid::HOST_USER must be a valid non-root Linux account name."
+            missing=1
+          fi
+          if [ -z "${HOST_PASSWORD}" ]; then
+            echo "::error title=HOST_PASSWORD not set::Set the repository secret HOST_PASSWORD."
+            missing=1
+          fi
+          exit "${missing}"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
@@ -446,6 +467,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           IMAGE_REF: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}/kairos:kairos-${{ steps.image.outputs.version }}
+          HOST_USER: ${{ vars.HOST_USER }}
           HOST_PASSWORD: ${{ secrets.HOST_PASSWORD }}
           HOST_SSH_PUBLIC_KEY: ${{ secrets.HOST_SSH_PUBLIC_KEY }}
         run: |
@@ -454,20 +476,16 @@ jobs:
           mkdir -p build/kairos build/artifacts
 
           public_key="${HOST_SSH_PUBLIC_KEY:-}"
-          if [ -z "${public_key}" ]; then
-            echo "::warning title=HOST_SSH_PUBLIC_KEY not set::The disk is built with a throwaway SSH key. SSH works only after the first-boot ssh-sync fetches GitHub keys; use the serial console until then."
-            echo "Generating temporary SSH key pair for this build..."
-            ssh_keyfile="build/temp_ssh_key"
-            ssh-keygen -t ed25519 -f "${ssh_keyfile}" -N "" -C "temporary-build-key"
-            public_key="$(cat ${ssh_keyfile}.pub)"
+          if [ -n "${public_key}" ]; then
+            printf '%s\n' "${public_key}" | ssh-keygen -l -f - >/dev/null
           fi
-          printf '%s\n' "${public_key}" | ssh-keygen -l -f - >/dev/null
 
-          password="${HOST_PASSWORD:-$(openssl rand -hex 16)}"
+          password="${HOST_PASSWORD}"
           echo "::add-mask::${password}"
           hash="$(printf '%s' "${password}" | openssl passwd -6 -stdin)"
           TEMPLATE=kairos/cloud-config.yaml \
           OUTPUT=build/kairos-cloud-config.yaml \
+          USERNAME="${HOST_USER}" \
           PASSWORD_HASH="${hash}" \
           SSH_PUBLIC_KEY="${public_key}" \
           python3 - <<'PY'
@@ -475,8 +493,15 @@ jobs:
           from pathlib import Path
 
           text = Path(os.environ["TEMPLATE"]).read_text()
+          text = text.replace("__USERNAME__", os.environ["USERNAME"])
           text = text.replace("__PASSWORD_HASH__", os.environ["PASSWORD_HASH"])
-          text = text.replace("__SSH_PUBLIC_KEY__", os.environ["SSH_PUBLIC_KEY"])
+          key = os.environ["SSH_PUBLIC_KEY"]
+          if key:
+              text = text.replace("__SSH_PUBLIC_KEY__", key)
+          else:
+              text = text.replace(
+                  '    ssh_authorized_keys:\n      - "__SSH_PUBLIC_KEY__"\n', ""
+              )
           Path(os.environ["OUTPUT"]).write_text(text)
           PY
 
@@ -504,10 +529,14 @@ jobs:
           qemu-img convert -c -f raw -O qcow2 "${raw}" "${qcow}"
           qemu-img info "${qcow}"
           qemu-img check "${qcow}"
-          ./scripts/vm/smoke-test-qcow2.sh "${qcow}" "${password}" kairos
+          ssh-keygen -q -t ed25519 -f build/smoke_ssh_key -N "" -C "smoke-test"
+          SMOKE_CONSOLE_PASSWORD="${password}" \
+          SMOKE_USER="${HOST_USER}" \
+          SMOKE_SSH_KEY="${PWD}/build/smoke_ssh_key" \
+          SMOKE_SSH_PUBKEY="$(cat build/smoke_ssh_key.pub)" \
+          ./scripts/vm/smoke-test-qcow2.sh "${qcow}" kairos
           rm -rf build/kairos build/kairos-cloud-config.yaml
 
-          printf 'user: nithin\npassword: %s\n' "${password}" > build/artifacts/credentials.txt
           (cd build/artifacts && sha256sum ./*.qcow2 > SHA256SUMS)
 
       - name: Upload Kairos qcow2 artifact
@@ -562,6 +591,27 @@ jobs:
           fi
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Require host account settings
+        if: github.event_name != 'pull_request'
+        env:
+          HOST_USER: ${{ vars.HOST_USER }}
+          HOST_PASSWORD: ${{ secrets.HOST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [ -z "${HOST_USER}" ]; then
+            echo "::error title=HOST_USER not set::Set the repository variable HOST_USER to the admin account name."
+            missing=1
+          elif [[ ! "${HOST_USER}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || [ "${HOST_USER}" = root ]; then
+            echo "::error title=HOST_USER invalid::HOST_USER must be a valid non-root Linux account name."
+            missing=1
+          fi
+          if [ -z "${HOST_PASSWORD}" ]; then
+            echo "::error title=HOST_PASSWORD not set::Set the repository secret HOST_PASSWORD."
+            missing=1
+          fi
+          exit "${missing}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -638,6 +688,7 @@ jobs:
           LATEST_REF: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}/fedora-minimal:fedora-minimal-latest
           DIGEST: ${{ steps.push.outputs.digest }}
           IS_DEFAULT_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          HOST_USER: ${{ vars.HOST_USER }}
           HOST_PASSWORD: ${{ secrets.HOST_PASSWORD }}
           HOST_SSH_PUBLIC_KEY: ${{ secrets.HOST_SSH_PUBLIC_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -647,20 +698,16 @@ jobs:
           mkdir -p build/artifacts build/fedora-minimal-test build/fedora-minimal
 
           public_key="${HOST_SSH_PUBLIC_KEY:-}"
-          if [ -z "${public_key}" ]; then
-            echo "::warning title=HOST_SSH_PUBLIC_KEY not set::The disk is built with a throwaway SSH key. SSH works only after the first-boot ssh-sync fetches GitHub keys; use the serial console until then."
-            echo "Generating temporary SSH key pair for this build..."
-            ssh_keyfile="build/temp_ssh_key"
-            ssh-keygen -t ed25519 -f "${ssh_keyfile}" -N "" -C "temporary-build-key"
-            public_key="$(cat ${ssh_keyfile}.pub)"
+          if [ -n "${public_key}" ]; then
+            printf '%s\n' "${public_key}" | ssh-keygen -l -f - >/dev/null
           fi
-          printf '%s\n' "${public_key}" | ssh-keygen -l -f - >/dev/null
 
-          password="${HOST_PASSWORD:-$(openssl rand -hex 16)}"
+          password="${HOST_PASSWORD}"
           echo "::add-mask::${password}"
           hash="$(printf '%s' "${password}" | openssl passwd -6 -stdin)"
           TEMPLATE=fedora-minimal/config.toml \
           OUTPUT=build/fedora-minimal-config.toml \
+          USERNAME="${HOST_USER}" \
           PASSWORD_HASH="${hash}" \
           SSH_PUBLIC_KEY="${public_key}" \
           python3 - <<'PY'
@@ -668,8 +715,13 @@ jobs:
           from pathlib import Path
 
           text = Path(os.environ["TEMPLATE"]).read_text()
+          text = text.replace("__USERNAME__", os.environ["USERNAME"])
           text = text.replace("__PASSWORD_HASH__", os.environ["PASSWORD_HASH"])
-          text = text.replace("__SSH_PUBLIC_KEY__", os.environ["SSH_PUBLIC_KEY"])
+          key = os.environ["SSH_PUBLIC_KEY"]
+          if key:
+              text = text.replace("__SSH_PUBLIC_KEY__", key)
+          else:
+              text = text.replace('key = "__SSH_PUBLIC_KEY__"\n', "")
           Path(os.environ["OUTPUT"]).write_text(text)
           PY
 
@@ -709,7 +761,12 @@ jobs:
           fi
           qemu-img info "${test_qcow}"
           qemu-img check "${test_qcow}"
-          ./scripts/vm/smoke-test-qcow2.sh "${test_qcow}" "${password}" fedora
+          ssh-keygen -q -t ed25519 -f build/smoke_ssh_key -N "" -C "smoke-test"
+          SMOKE_CONSOLE_PASSWORD="${password}" \
+          SMOKE_USER="${HOST_USER}" \
+          SMOKE_SSH_KEY="${PWD}/build/smoke_ssh_key" \
+          SMOKE_SSH_PUBKEY="$(cat build/smoke_ssh_key.pub)" \
+          ./scripts/vm/smoke-test-qcow2.sh "${test_qcow}" fedora
           rm -rf build/fedora-minimal-test
 
           # Promote the moving channel only after the disk boots and passes.
@@ -730,10 +787,13 @@ jobs:
           install -m 0644 "${final_qcow}" "${output}"
           qemu-img info "${output}"
           qemu-img check "${output}"
-          ./scripts/vm/smoke-test-qcow2.sh "${output}" "${password}" fedora
+          SMOKE_CONSOLE_PASSWORD="${password}" \
+          SMOKE_USER="${HOST_USER}" \
+          SMOKE_SSH_KEY="${PWD}/build/smoke_ssh_key" \
+          SMOKE_SSH_PUBKEY="$(cat build/smoke_ssh_key.pub)" \
+          ./scripts/vm/smoke-test-qcow2.sh "${output}" fedora
           rm -rf build/fedora-minimal build/fedora-minimal-config.toml
 
-          printf 'user: nithin\npassword: %s\n' "${password}" > build/artifacts/credentials.txt
           (cd build/artifacts && sha256sum ./*.qcow2 > SHA256SUMS)
 
       - name: Upload Fedora minimal qcow2 artifact
@@ -827,11 +887,6 @@ jobs:
           for host in "${hosts[@]}"; do
             find "artifacts/${host}" -maxdepth 1 -type f -name '*.qcow2' \
               -exec cp {} release-artifacts/ \;
-
-            if [ -f "artifacts/${host}/credentials.txt" ]; then
-              cp "artifacts/${host}/credentials.txt" \
-                "release-artifacts/credentials-${host}.txt"
-            fi
           done
 
           qcow_count="$(find release-artifacts -maxdepth 1 -type f -name '*.qcow2' | wc -l)"
@@ -880,7 +935,6 @@ jobs:
               echo "- **${disk}**"
             done
             echo "- **SHA256SUMS** - checksums for verification"
-            echo "- **credentials-\\*.txt** - serial console password for the \`nithin\` user"
             echo
             echo "### Usage"
             echo
@@ -902,7 +956,7 @@ jobs:
             done
             echo '```'
             echo
-            echo "SSH is key-only; the password in credentials-*.txt is for the serial console."
+            echo "SSH is key-only. The serial console password is the repository secret \`HOST_PASSWORD\`."
             echo
             echo "### Container Images"
             echo

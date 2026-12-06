@@ -1,0 +1,64 @@
+#!/bin/bash
+# Sync the admin account's SSH authorized_keys from a GitHub account.
+#
+# Runs as root from ssh-key-sync.service. The target account is the first
+# regular account (UID 1000 by default), so the image carries no username.
+# Keys are written to /etc/ssh/authorized_keys.d/<user>, which sshd reads in
+# addition to the account's own ~/.ssh/authorized_keys (see the sshd drop-in).
+#
+# /etc is ephemeral on Kairos: the file is recreated by the timer one minute
+# after each boot. Put a key in ~/.ssh/authorized_keys (HOST_SSH_PUBLIC_KEY) if
+# you need SSH before the first sync.
+set -euo pipefail
+
+config=/etc/ssh-key-sync.conf
+key_url="https://github.com/felstormrage.keys"
+admin_uid=1000
+
+if [[ -r "${config}" ]]; then
+    # shellcheck source=/dev/null
+    . "${config}"
+fi
+
+admin_user="$(getent passwd "${admin_uid}" | cut -d: -f1)"
+if [[ -z "${admin_user}" ]]; then
+    echo "No account with UID ${admin_uid}; nothing to sync" >&2
+    exit 0
+fi
+
+target_dir=/etc/ssh/authorized_keys.d
+target="${target_dir}/${admin_user}"
+install -d -m 0755 -o root -g root "${target_dir}"
+
+tmp="$(mktemp -p "${target_dir}" ".${admin_user}.XXXXXX")"
+trap 'rm -f "${tmp}"' EXIT
+
+# Fail gracefully on network/HTTP errors without touching existing keys.
+if ! curl -fsSL --connect-timeout 10 --max-time 30 "${key_url}" -o "${tmp}"; then
+    echo "Warning: failed to fetch ${key_url}; keeping existing keys" >&2
+    exit 0
+fi
+
+if [[ ! -s "${tmp}" ]]; then
+    echo "Warning: empty response from ${key_url}; keeping existing keys" >&2
+    exit 0
+fi
+
+# Only replace the file when every line is a valid SSH public key.
+if ! ssh-keygen -lf "${tmp}" >/dev/null 2>&1; then
+    echo "Warning: response from ${key_url} did not contain valid SSH keys; keeping existing keys" >&2
+    exit 0
+fi
+
+chmod 0600 "${tmp}"
+if [[ -f "${target}" ]] && cmp -s "${tmp}" "${target}"; then
+    exit 0
+fi
+
+# Replace atomically, then relabel. A rename keeps the SELinux label of the
+# temporary file, which sshd is not allowed to read on enforcing systems.
+mv -f "${tmp}" "${target}"
+trap - EXIT
+chown root:root "${target}"
+restorecon -F "${target}" 2>/dev/null || true
+echo "Installed SSH keys for ${admin_user}" >&2

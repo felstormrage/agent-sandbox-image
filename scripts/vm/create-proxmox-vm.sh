@@ -318,20 +318,14 @@ for release in releases:
     if disk is None:
         continue
     checksum = next((asset for asset in assets if asset["name"] == "SHA256SUMS"), None)
-    credentials = next(
-        (asset for asset in assets if asset["name"] == f"credentials-{image}.txt"),
-        None,
-    )
     print(release["tag_name"])
     print(disk["name"])
     print(disk["browser_download_url"])
     print(checksum["browser_download_url"] if checksum else "")
-    print(credentials["browser_download_url"] if credentials else "")
     break
 PY
 }
 
-CREDENTIALS_FILE=""
 case "$SOURCE" in
   latest)
     TMPDIR="$(mktemp -d /var/tmp/agent-sandbox-image.XXXXXX)"
@@ -340,13 +334,12 @@ case "$SOURCE" in
     curl_github "https://api.github.com/repos/${RELEASE_REPOSITORY}/releases?per_page=100" \
       --output "$releases_file"
     mapfile -t release_data < <(resolve_latest_release "$IMAGE" "$releases_file")
-    [ "${#release_data[@]}" -eq 5 ] \
+    [ "${#release_data[@]}" -eq 4 ] \
       || die "No recent release in ${RELEASE_REPOSITORY} contains a ${IMAGE} QCOW2 artifact"
     release_tag="${release_data[0]}"
     asset_name="${release_data[1]}"
     disk_url="${release_data[2]}"
     checksum_url="${release_data[3]}"
-    credentials_url="${release_data[4]}"
     [[ "$asset_name" == "${IMAGE}-"*-amd64.qcow2 ]] || die "Release returned an invalid asset name"
     QCOW="$TMPDIR/$asset_name"
     echo "Downloading $asset_name from $release_tag..."
@@ -359,12 +352,6 @@ case "$SOURCE" in
         || die "Checksum verification failed"
     else
       echo "Warning: $release_tag does not contain SHA256SUMS; relying on qemu-img validation" >&2
-    fi
-
-    if [ -n "$credentials_url" ]; then
-      CREDENTIALS_FILE="/var/tmp/agent-sandbox-image-${VMID}-${IMAGE}-credentials.txt"
-      curl_github "$credentials_url" --output "$CREDENTIALS_FILE"
-      chmod 0600 "$CREDENTIALS_FILE"
     fi
     ;;
   http://*|https://*)
@@ -474,12 +461,8 @@ else
   echo "VM $VMID created successfully but was not started."
 fi
 echo "Open its console with: qm terminal $VMID"
-echo "Login user: nithin (SSH is key-only)"
-if [ -n "$CREDENTIALS_FILE" ]; then
-  echo "Console credentials: $CREDENTIALS_FILE (mode 0600)"
-else
-  echo "Console password: use the credentials file from the release"
-fi
+echo "Login user: the HOST_USER account (SSH is key-only)"
+echo "Console password: the HOST_PASSWORD secret used for this build"
 if [ "$IMAGE" = kairos ]; then
   echo "Kairos note: Firecracker requires /dev/kvm. Enable nested virtualization if Proxmox itself is virtualized."
 fi

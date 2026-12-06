@@ -1,16 +1,17 @@
 #cloud-config
-# The CI workflow replaces the password-hash placeholder with a per-run hash.
-# For a local build, generate one with:
+# CI replaces the placeholders before passing this file to AuroraBoot:
+#   __USERNAME__       - the HOST_USER repository variable
+#   __PASSWORD_HASH__  - a hash of the HOST_PASSWORD repository secret
+#   __SSH_PUBLIC_KEY__ - the optional HOST_SSH_PUBLIC_KEY secret; the entry is
+#                        removed when it is not set
 #
-#   openssl passwd -6
-#
-# and substitute it before passing this file to AuroraBoot or baking it into a
-# qcow2 image.
+# For a local build, generate a hash with `openssl passwd -6` and substitute
+# the placeholders yourself.
 
 hostname: kairos-{{ trunc 4 .MachineID }}
 
 users:
-  - name: nithin
+  - name: __USERNAME__
     passwd: "__PASSWORD_HASH__"
     lock_passwd: false
     shell: /bin/bash

@@ -152,9 +152,10 @@ docker build --platform linux/amd64 \
   -t agent-sandbox-fedora-minimal .
 ```
 
-Both images create a `nithin` user in `wheel` with passwordless sudo and inject
-an SSH public key for key-only login. The first boot installs Homebrew into
-`/home/linuxbrew` and installs the SSH key sync helper. The Kairos image also
+Both images create the `HOST_USER` account (default name `nithin` in local
+builds) in `wheel` with passwordless sudo and inject an SSH public key for
+key-only login. The first boot installs Homebrew into `/home/linuxbrew` and
+enables the SSH key sync timer. The Kairos image also
 includes gVisor and Firecracker plus the container-networking stack. The Fedora
 image keeps the standard bootc base, including Podman and Skopeo, and adds the
 CLI tooling without the gVisor/Firecracker stack.
@@ -163,8 +164,8 @@ Both hosts keep `/bin/bash` as the account shell and start `fish` only for
 interactive sessions, so scripts, `scp`, and non-interactive SSH commands stay
 on bash.
 
-SSH is key-only on both hosts; the password in `credentials.txt` is for the
-serial console only. The `nithin` user has passwordless sudo, so treat SSH
+SSH is key-only on both hosts; the account password is for the
+serial console only. The admin account has passwordless sudo, so treat SSH
 access as root access and keep these hosts on a trusted network or behind a
 VPN/firewall.
 
@@ -309,13 +310,13 @@ Both host images are signed with keyless cosign from the build workflow. The
 Kairos updater verifies that signature and the exact image digest before
 upgrading.
 
-Each artifact ZIP contains the qcow2, `SHA256SUMS`, and a `credentials.txt` for
-the `nithin` console login. Set the repository secret `HOST_SSH_PUBLIC_KEY` to
-the public key authorized for key-only SSH. It is optional so that forks can
-build: without it, CI bakes in a throwaway key (and logs a warning), and SSH
-works only after the first-boot SSH key sync fetches the GitHub account's keys.
-Set `HOST_PASSWORD` to use a fixed console password; otherwise each run
-generates a random one. See
+Each artifact ZIP contains the qcow2 and `SHA256SUMS`. Both host disk builds
+require the repository variable `HOST_USER` (the admin account name) and the
+repository secret `HOST_PASSWORD` (its console password); the build fails
+without them. Set the repository secret `HOST_SSH_PUBLIC_KEY` to the public key
+authorized for key-only SSH. It is optional: without it, SSH depends on the
+SSH key sync timer, which fetches the GitHub account's keys on first boot.
+See
 [`kairos/README.md`](kairos/README.md#weekly-qcow2-artifact) and
 [`fedora-minimal/README.md`](fedora-minimal/README.md#weekly-qcow2-artifact) for
 the download, boot, and update flow.

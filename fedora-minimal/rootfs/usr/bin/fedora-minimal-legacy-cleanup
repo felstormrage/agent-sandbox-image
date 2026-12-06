@@ -1,4 +1,7 @@
 #!/bin/bash
+# Remove host units that older Fedora minimal images kept in persistent /etc
+# and migrate first-boot SSH key sync from the old user-level unit to the
+# root-owned ssh-key-sync.timer shipped in /usr/lib.
 set -euo pipefail
 
 changed=0
@@ -14,9 +17,28 @@ for path in \
     fi
 done
 
+for home in /home/* /var/home/*; do
+    [[ -d "${home}" ]] || continue
+    for path in \
+        "${home}/.config/systemd/user/ssh-key-sync.service" \
+        "${home}/.config/systemd/user/ssh-key-sync.timer" \
+        "${home}/.config/systemd/user/timers.target.wants/ssh-key-sync.timer" \
+        "${home}/.local/bin/sync-ssh-keys.sh"; do
+        if [[ -e "${path}" || -L "${path}" ]]; then
+            rm -f "${path}"
+            changed=1
+        fi
+    done
+    # The old sync renamed a temporary file into place, which can leave
+    # authorized_keys with a label sshd cannot read.
+    if [[ -d "${home}/.ssh" ]]; then
+        restorecon -R "${home}/.ssh" 2>/dev/null || true
+    fi
+done
+
 if [[ "${changed}" -eq 1 ]]; then
     /usr/bin/systemctl daemon-reload
     /usr/bin/systemctl enable \
         brew-firstboot.service \
-        ssh-sync-firstboot.service
+        ssh-key-sync.timer
 fi

@@ -8,11 +8,13 @@ This document explains the rootfs directory structure used in this repository to
 agent-sandbox-image/
 ├── rootfs/                    # Shared across all images
 │   ├── etc/profile.d/zz-fish-interactive.sh
+│   ├── etc/ssh-key-sync.conf
 │   ├── etc/sudoers.d/sudoers
-│   ├── etc/ssh/sshd_config.d/00-sandbox-hardening.conf
-│   ├── usr/bin/install-{homebrew,ssh-sync}
+│   ├── etc/ssh/sshd_config.d/{00-sandbox-hardening,10-authorized-keys}.conf
+│   ├── usr/bin/{install-homebrew,brew-firstboot,ssh-key-sync}
 │   ├── usr/lib/systemd/journald.conf.d/size.conf
-│   ├── usr/lib/tmpfiles.d/homebrew.conf
+│   ├── usr/lib/systemd/system/{brew-firstboot,ssh-key-sync}.service
+│   ├── usr/lib/systemd/system/ssh-key-sync.timer
 │   ├── usr/share/fish/vendor_conf.d/*.fish
 │   └── README.md
 ├── kairos/
@@ -28,53 +30,36 @@ agent-sandbox-image/
 
 ### Shared (/rootfs/)
 Files used by **all** sandbox images:
-- Installer scripts (must have identical SHA256 hashes)
+- Installer and first-boot scripts (must have identical SHA256 hashes)
 - Common systemd journald config
-- Common tmpfiles.d definitions
+- Common systemd units for first boot and SSH key sync
 - Common shell integration files
-- Parameterized configuration (${USERNAME})
+- No username templating: scripts resolve the admin account (UID 1000) at runtime
 
 ### Image-Specific ({image}/rootfs/)
 Files unique to one image:
-- **kairos/rootfs/**: Kairos services (auto-update, healthcheck), gVisor/Firecracker configs
-- **fedora-minimal/rootfs/**: Fedora bootc-specific (kargs, fail2ban), bootc timers
+- **kairos/rootfs/**: Kairos services (auto-update, healthcheck), gVisor/Firecracker configs, legacy cleanup
+- **fedora-minimal/rootfs/**: Fedora bootc-specific (kargs, fail2ban), bootc timers, legacy cleanup
 
 ## File Naming & Parameterization
 
-### Variable Substitution
-Files that contain `${USERNAME}` are parameterized:
-- `rootfs/usr/lib/tmpfiles.d/homebrew.conf`
-- `kairos/rootfs/usr/lib/systemd/system/brew-firstboot.service`
-- `kairos/rootfs/usr/lib/systemd/system/ssh-sync-firstboot.service`
-- `fedora-minimal/rootfs/usr/lib/systemd/system/brew-firstboot.service`
-- `fedora-minimal/rootfs/usr/lib/systemd/system/ssh-sync-firstboot.service`
+There is no build-time username substitution. The admin account is created by
+the disk configuration (`HOST_USER`), and the first-boot scripts look up
+UID 1000 with `getent`, so one image works for any account name.
 
-Containerfiles substitute these placeholders at build time.
-`fedora-minimal/Containerfile` rewrites every file in those directories:
-```dockerfile
-ARG USERNAME=nithin
-RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
-    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
-```
-
-`kairos/Containerfile` lists the templated files explicitly (step 6), so a new
-templated file used by Kairos must also be added to that `sed` list.
-
-The shared sudoers rule targets `wheel`, so it needs no username substitution.
+Service units are static files copied straight into the image.
 
 ### Pinned Hashes
 Installer scripts must include SHA256 verification:
 - `install-homebrew`: `34090c61925f5d5c4caca7f1f7089efac33056b1603b4d62b4671d8d22f28fb3`
-- `install-ssh-sync`: `ff802f3256eab6ae0ca0dae2daab53168f236b00f05c56387750f06a11a6edc1`
 
-**When updating these, update hash + script together and test both images.**
+**When updating this, update hash + script together and test both images.**
 
 ## Containerfile Pattern
 
 ### Standard COPY Pattern
 ```dockerfile
 ARG VERSION=0.1.0
-ARG USERNAME=nithin
 
 # Copy shared files first
 COPY rootfs/ /
@@ -82,16 +67,8 @@ COPY rootfs/ /
 # Copy image-specific files (overrides shared if names conflict)
 COPY {image-name}/rootfs/ /
 
-# Substitute variables in username-dependent config files
-RUN find /usr/lib/tmpfiles.d /usr/lib/systemd/system -type f \
-    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
-```
-
-### Variable Substitution
-Use a find-based sed for all files in directories:
-```dockerfile
-RUN find /usr/lib/systemd/system -name "*.service" \
-    -exec sed -i "s/\${USERNAME}/${USERNAME}/g" {} \;
+# Set permissions once
+RUN chmod 0755 /usr/bin/install-homebrew /usr/bin/brew-firstboot /usr/bin/ssh-key-sync
 ```
 
 ## Layer Efficiency
@@ -107,7 +84,7 @@ This structure keeps image layers minimal:
 
 ### To Shared (/rootfs/)
 1. Place file in appropriate `/rootfs/usr/lib/...` hierarchy
-2. If parameterized, use `${USERNAME}` placeholder
+2. Resolve any account-specific value at runtime (UID 1000), never with a template
 3. If installer script, include SHA256 verification
 4. Test that **both** images build correctly
 5. Update rootfs/README.md if needed
@@ -115,8 +92,7 @@ This structure keeps image layers minimal:
 ### To Image-Specific ({image}/rootfs/)
 1. Place file in `{image}/rootfs/...` hierarchy
 2. Files here override shared ones if paths match
-3. Use `${USERNAME}` if appropriate
-4. Test only the specific image
+3. Test only the specific image
 
 ## Maintenance Checklist
 

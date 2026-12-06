@@ -1,0 +1,23 @@
+#!/bin/bash
+# Install Homebrew as the admin account on first boot.
+#
+# Runs as root from brew-firstboot.service so the image needs no username:
+# the target is the first regular account (UID 1000 by default).
+set -euo pipefail
+
+admin_uid=1000
+admin_user="$(getent passwd "${admin_uid}" | cut -d: -f1)"
+admin_home="$(getent passwd "${admin_uid}" | cut -d: -f6)"
+
+if [[ -z "${admin_user}" || -z "${admin_home}" ]]; then
+    echo "No account with UID ${admin_uid}" >&2
+    exit 1
+fi
+
+# /home is a symlink to /var/home on bootc and a real directory on Kairos.
+install -d -m 0755 -o "${admin_user}" -g "${admin_user}" /home/linuxbrew
+
+runuser -u "${admin_user}" -- \
+    env HOME="${admin_home}" USER="${admin_user}" LOGNAME="${admin_user}" \
+    NONINTERACTIVE=1 TMPDIR=/var/tmp \
+    /usr/bin/install-homebrew

@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Boot a host qcow2 under QEMU, log in on the serial console, and check the
 # basic host contract. Intended for CI after the disk artifact is built.
+#
+# Required environment:
+#   SMOKE_CONSOLE_PASSWORD  serial console password for SMOKE_USER
+#   SMOKE_USER              admin account created by the disk configuration
+#   SMOKE_SSH_KEY           private key whose public key is SMOKE_SSH_PUBKEY
+#   SMOKE_SSH_PUBKEY        public key installed through ssh-key-sync
 set -euo pipefail
 
-qcow="${1:?usage: smoke-test-qcow2.sh <qcow2> <console-password> <kairos|fedora>}"
-password="${2:?console password is required}"
-flavor="${3:?flavor must be kairos or fedora}"
+qcow="${1:?usage: smoke-test-qcow2.sh <qcow2> <kairos|fedora>}"
+flavor="${2:?flavor must be kairos or fedora}"
+password="${SMOKE_CONSOLE_PASSWORD:?SMOKE_CONSOLE_PASSWORD is required}"
+user="${SMOKE_USER:?SMOKE_USER is required}"
+ssh_key="${SMOKE_SSH_KEY:?SMOKE_SSH_KEY is required}"
+ssh_pubkey="${SMOKE_SSH_PUBKEY:?SMOKE_SSH_PUBKEY is required}"
 
 case "${flavor}" in
     kairos|fedora) ;;
@@ -41,6 +50,10 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then
     fi
 fi
 
+# Forward a free local port to the guest so the test can prove that sshd
+# accepts the key installed by ssh-key-sync.
+ssh_port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+
 vars_copy="$(mktemp)"
 cp "${firmware_vars}" "${vars_copy}"
 trap 'rm -f "${vars_copy}"' EXIT
@@ -48,6 +61,11 @@ trap 'rm -f "${vars_copy}"' EXIT
 export SMOKE_QCOW="${qcow}"
 export SMOKE_PASSWORD="${password}"
 export SMOKE_FLAVOR="${flavor}"
+export SMOKE_USER="${user}"
+export SMOKE_SSH_KEY="${ssh_key}"
+export SMOKE_SSH_PORT="${ssh_port}"
+SMOKE_SSH_PUBKEY_B64="$(printf '%s' "${ssh_pubkey}" | base64 -w0)"
+export SMOKE_SSH_PUBKEY_B64
 export SMOKE_CODE="${firmware_code}"
 export SMOKE_VARS="${vars_copy}"
 export SMOKE_ACCEL="${accel}"
@@ -67,7 +85,8 @@ spawn qemu-system-x86_64 -machine q35,accel=$env(SMOKE_ACCEL) -cpu $env(SMOKE_CP
     -drive if=pflash,format=raw,file=$env(SMOKE_VARS) \
     -drive file=$env(SMOKE_QCOW),if=none,id=smokedisk,format=qcow2,snapshot=on \
     -device virtio-blk-pci,drive=smokedisk,bootindex=1 \
-    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+    -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$env(SMOKE_SSH_PORT)-:22 \
+    -device virtio-net-pci,netdev=n0 \
     -display none -serial stdio -monitor none -no-reboot -boot order=c
 
 # Wait for the login prompt and prove we have a shell. The getty can start
@@ -99,7 +118,7 @@ while {!$logged_in} {
                     puts "FAILED: too many serial login attempts"
                     exit 1
                 }
-                send "nithin\r"
+                send "$env(SMOKE_USER)\r"
                 set phase "password"
             }
             exp_continue
@@ -172,6 +191,26 @@ proc run_check {command label} {
 run_check {sudo -n true} SUDO_POLICY
 run_check {sudo -n /usr/sbin/sshd -T | grep -qix "passwordauthentication no"} SSH_POLICY
 run_check {systemctl is-active --quiet sshd} SSHD_ACTIVE
+
+# SSH key sync: point it at a CI key, run the real unit, and then prove that
+# sshd accepts the synced key over a forwarded port. This covers the script,
+# the unit, the sshd drop-in, and SELinux labels.
+run_check {sudo -n systemctl stop ssh-key-sync.timer ssh-key-sync.service} STOP_KEY_SYNC_TIMER
+run_check "printf %s $env(SMOKE_SSH_PUBKEY_B64) | base64 -d > /tmp/ci.pub" WRITE_CI_PUBKEY
+run_check "sudo -n sed -i \"s|^KEY_URL=.*|KEY_URL=file:///tmp/ci.pub|\" /etc/ssh-key-sync.conf" SET_KEY_URL
+run_check {sudo -n systemctl start ssh-key-sync.service} SSH_KEY_SYNC
+run_check {test -s /etc/ssh/authorized_keys.d/$USER} SYNCED_AUTHORIZED_KEYS
+run_check {! ls -Z /etc/ssh/authorized_keys.d/$USER | grep -qE "tmp_t|user_tmp_t"} SYNCED_KEYS_LABEL
+run_check {systemctl is-enabled --quiet ssh-key-sync.timer} SSH_KEY_SYNC_TIMER
+
+if {[catch {exec ssh -p $env(SMOKE_SSH_PORT) -i $env(SMOKE_SSH_KEY) \
+    -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 \
+    $env(SMOKE_USER)@127.0.0.1 true} result]} {
+    puts "FAILED: SSH login with the synced key: $result"
+    exit 1
+}
+puts "ok: SSH_LOGIN"
 
 if {$env(SMOKE_FLAVOR) eq "kairos"} {
     run_check {runsc --version} RUNSC

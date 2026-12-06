@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync SSH authorized_keys from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-key-sync
