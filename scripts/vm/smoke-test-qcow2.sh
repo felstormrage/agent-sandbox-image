@@ -199,8 +199,9 @@ run_check {sudo -n systemctl stop ssh-key-sync.timer ssh-key-sync.service} STOP_
 run_check "printf %s $env(SMOKE_SSH_PUBKEY_B64) | base64 -d > /tmp/ci.pub" WRITE_CI_PUBKEY
 run_check "sudo -n sed -i \"s|^KEY_URL=.*|KEY_URL=file:///tmp/ci.pub|\" /etc/ssh-key-sync.conf" SET_KEY_URL
 run_check {sudo -n systemctl start ssh-key-sync.service} SSH_KEY_SYNC
-run_check {test -s /etc/ssh/authorized_keys.d/$USER} SYNCED_AUTHORIZED_KEYS
-run_check {! ls -Z /etc/ssh/authorized_keys.d/$USER | grep -qE "tmp_t|user_tmp_t"} SYNCED_KEYS_LABEL
+run_check {test -s ~/.ssh/authorized_keys} SYNCED_AUTHORIZED_KEYS
+run_check {grep -q "BEGIN ssh-key-sync" ~/.ssh/authorized_keys} SYNCED_KEYS_BLOCK
+run_check {! ls -Z ~/.ssh/authorized_keys | grep -qE "tmp_t|user_tmp_t"} SYNCED_KEYS_LABEL
 run_check {systemctl is-enabled --quiet ssh-key-sync.timer} SSH_KEY_SYNC_TIMER
 
 if {[catch {exec ssh -p $env(SMOKE_SSH_PORT) -i $env(SMOKE_SSH_KEY) \

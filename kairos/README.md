@@ -16,7 +16,7 @@ Included:
 - `/bin/bash` as the account shell; interactive sessions hand off to `fish`
 - Homebrew installed on first boot into `/home/linuxbrew`
 - SSH key sync timer (`ssh-key-sync.timer`), which copies the GitHub account's
-  public keys into `/etc/ssh/authorized_keys.d/`
+  public keys into a managed block of `~/.ssh/authorized_keys`
 - Automatic updates from the published `kairos-latest` image
 - Serial console on `ttyS0`, key-only SSH, and root SSH login disabled
 - SELinux enabled in permissive mode; move to enforcing after validating the

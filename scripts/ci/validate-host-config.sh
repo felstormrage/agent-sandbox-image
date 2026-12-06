@@ -6,7 +6,6 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sudoers="${repo_root}/rootfs/etc/sudoers.d/sudoers"
 sshd_hardening="${repo_root}/rootfs/etc/ssh/sshd_config.d/00-sandbox-hardening.conf"
 zoxide_fish="${repo_root}/rootfs/usr/share/fish/vendor_conf.d/zoxide.fish"
-authorized_keys_sshd="${repo_root}/rootfs/etc/ssh/sshd_config.d/10-authorized-keys.conf"
 box="${repo_root}/scripts/box/box"
 workflow="${repo_root}/.github/workflows/build.yml"
 kairos_updater="${repo_root}/kairos/rootfs/usr/bin/kairos-auto-update"
@@ -73,7 +72,7 @@ grep -Fq 'grep -qix "passwordauthentication no"' \
     exit 1
 }
 
-for marker in SSH_KEY_SYNC SYNCED_AUTHORIZED_KEYS SYNCED_KEYS_LABEL; do
+for marker in SSH_KEY_SYNC SYNCED_AUTHORIZED_KEYS SYNCED_KEYS_BLOCK SYNCED_KEYS_LABEL; do
     grep -Fq "} ${marker}" "${smoke_test}" || {
         echo "smoke test does not verify ${marker}" >&2
         exit 1
@@ -82,12 +81,6 @@ done
 
 grep -Fq 'puts "ok: SSH_LOGIN"' "${smoke_test}" || {
     echo "smoke test does not verify a real SSH login" >&2
-    exit 1
-}
-
-grep -Fqx 'AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u' \
-    "${authorized_keys_sshd}" || {
-    echo "sshd does not read the synced authorized_keys directory" >&2
     exit 1
 }
 

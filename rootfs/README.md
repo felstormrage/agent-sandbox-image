@@ -11,12 +11,11 @@ rootfs/
 ├── etc/ssh-key-sync.conf                 # Key sync source URL and target UID
 ├── etc/sudoers.d/sudoers                 # Passwordless sudo for wheel
 ├── etc/ssh/sshd_config.d/
-│   ├── 00-sandbox-hardening.conf         # Key-only SSH and no root login
-│   └── 10-authorized-keys.conf           # Also read /etc/ssh/authorized_keys.d/%u
+│   └── 00-sandbox-hardening.conf         # Key-only SSH and no root login
 ├── usr/bin/
 │   ├── install-homebrew                 # Pinned Homebrew installer
 │   ├── brew-firstboot                   # Run the installer as the admin user
-│   └── ssh-key-sync                     # Copy GitHub keys into authorized_keys.d
+│   └── ssh-key-sync                     # Keep GitHub keys in authorized_keys
 ├── usr/lib/systemd/journald.conf.d/
 │   └── size.conf                        # Cap journald at 200M
 ├── usr/lib/systemd/system/
@@ -42,19 +41,17 @@ rootfs/
   host.
 
 - **ssh-key-sync**: Fetches `KEY_URL` (the GitHub account's public keys) and
-  writes them to `/etc/ssh/authorized_keys.d/<user>`. It replaces the file
-  atomically and relabels it with `restorecon`, because an SELinux-enforcing
-  host refuses to read a file that kept a `/tmp` label. Run as root by
-  `ssh-key-sync.timer`; it never touches the account's own
-  `~/.ssh/authorized_keys`.
+  keeps them in a marked block of `~/.ssh/authorized_keys` for every human
+  account (or `ADMIN_USER`). Everything outside the block is preserved, stale
+  keys are removed, and the file is relabelled with `restorecon`, because an
+  SELinux-enforcing host refuses to read a file with a `/tmp` label. Run as
+  root by `ssh-key-sync.timer`.
 
 ### Configuration Files
 - **sudoers/sudoers**: Passwordless sudo for the `wheel` group
-- **ssh-key-sync.conf**: `KEY_URL` and the target `ADMIN_UID`
+- **ssh-key-sync.conf**: `KEY_URL` and an optional `ADMIN_USER`
 - **ssh/sshd_config.d/00-sandbox-hardening.conf**: Disable SSH password,
   keyboard-interactive, and root login; passwords remain available on serial console
-- **ssh/sshd_config.d/10-authorized-keys.conf**: Add the root-owned synced key
-  directory to `AuthorizedKeysFile`
 - **profile.d/zz-fish-interactive.sh**: Hand interactive bash sessions to fish
   while non-interactive shells stay bash
 - **journald.conf.d/size.conf**: Cap journald logs at 200M

@@ -10,7 +10,7 @@ agent-sandbox-image/
 │   ├── etc/profile.d/zz-fish-interactive.sh
 │   ├── etc/ssh-key-sync.conf
 │   ├── etc/sudoers.d/sudoers
-│   ├── etc/ssh/sshd_config.d/{00-sandbox-hardening,10-authorized-keys}.conf
+│   ├── etc/ssh/sshd_config.d/00-sandbox-hardening.conf
 │   ├── usr/bin/{install-homebrew,brew-firstboot,ssh-key-sync}
 │   ├── usr/lib/systemd/journald.conf.d/size.conf
 │   ├── usr/lib/systemd/system/{brew-firstboot,ssh-key-sync}.service

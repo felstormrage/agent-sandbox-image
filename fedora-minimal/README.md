@@ -16,7 +16,7 @@ Included:
 - `/bin/bash` as the account shell; interactive sessions hand off to `fish`
 - Homebrew installed on first boot into `/home/linuxbrew`
 - SSH key sync timer (`ssh-key-sync.timer`), which copies the GitHub account's
-  public keys into `/etc/ssh/authorized_keys.d/`
+  public keys into a managed block of `~/.ssh/authorized_keys`
 - Key-only SSH, root SSH login disabled, and firewalld with SSH allowed
   (the default zone also permits the DHCPv6 client)
 - Serial console on `ttyS0`
