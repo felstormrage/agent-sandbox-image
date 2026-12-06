@@ -13,8 +13,8 @@
 set -euo pipefail
 
 config=/etc/ssh-key-sync.conf
-key_url="https://github.com/felstormrage.keys"
-admin_user=""
+KEY_URL="https://github.com/felstormrage.keys"
+ADMIN_USER=""
 
 if [[ -r "${config}" ]]; then
     # shellcheck source=/dev/null
@@ -36,25 +36,26 @@ cleanup() {
 trap cleanup EXIT
 
 # Fail gracefully on network/HTTP errors without touching existing keys.
-if ! curl -fsSL --connect-timeout 10 --max-time 30 "${key_url}" -o "${fetched}"; then
-    echo "Warning: failed to fetch ${key_url}; keeping existing keys" >&2
+if ! curl -fsSL --connect-timeout 10 --max-time 30 "${KEY_URL}" -o "${fetched}"; then
+    echo "Warning: failed to fetch ${KEY_URL}; keeping existing keys" >&2
     exit 0
 fi
 
 if [[ ! -s "${fetched}" ]]; then
-    echo "Warning: empty response from ${key_url}; keeping existing keys" >&2
+    echo "Warning: empty response from ${KEY_URL}; keeping existing keys" >&2
     exit 0
 fi
 
 # Only replace the block when every line is a valid SSH public key.
 if ! ssh-keygen -lf "${fetched}" >/dev/null 2>&1; then
-    echo "Warning: response from ${key_url} did not contain valid SSH keys; keeping existing keys" >&2
+    echo "Warning: response from ${KEY_URL} did not contain valid SSH keys; keeping existing keys" >&2
     exit 0
 fi
 
 sync_user() {
     local user="$1" home="$2" group="$3"
-    local ssh_dir="${home}/.ssh" target="${ssh_dir}/authorized_keys"
+    local ssh_dir="${home}/.ssh"
+    local target="${ssh_dir}/authorized_keys"
     local base tmp
 
     install -d -m 0700 -o "${user}" -g "${group}" "${ssh_dir}"
@@ -102,7 +103,7 @@ while IFS=: read -r name _ uid _ _ home shell; do
     case "${shell}" in
         */nologin|*/false|"") continue ;;
     esac
-    if [[ -n "${admin_user}" && "${name}" != "${admin_user}" ]]; then
+    if [[ -n "${ADMIN_USER}" && "${name}" != "${ADMIN_USER}" ]]; then
         continue
     fi
     group="$(id -gn "${name}")"
