@@ -204,11 +204,15 @@ run_check {grep -q "BEGIN ssh-key-sync" ~/.ssh/authorized_keys} SYNCED_KEYS_BLOC
 run_check {! ls -Z ~/.ssh/authorized_keys | grep -qE "tmp_t|user_tmp_t"} SYNCED_KEYS_LABEL
 run_check {systemctl is-enabled --quiet ssh-key-sync.timer} SSH_KEY_SYNC_TIMER
 
+# Diagnostic context; its output lands in the CI log before the login attempt.
+run_check {ls -ldZ ~ ~/.ssh ~/.ssh/authorized_keys; sudo -n sshd -T | grep -iE "authorizedkeysfile|pubkeyauthentication|strictmodes|allowusers|denyusers"} SSH_ENV_DUMP
+
 if {[catch {exec ssh -p $env(SMOKE_SSH_PORT) -i $env(SMOKE_SSH_KEY) \
     -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
     -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 \
     $env(SMOKE_USER)@127.0.0.1 true} result]} {
     puts "FAILED: SSH login with the synced key: $result"
+    run_check {sudo -n journalctl -u sshd --no-pager -n 30} SSHD_JOURNAL
     exit 1
 }
 puts "ok: SSH_LOGIN"
