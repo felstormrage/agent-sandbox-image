@@ -209,8 +209,8 @@ run_check {ls -ldZ ~ ~/.ssh ~/.ssh/authorized_keys; sudo -n sshd -T | grep -iE "
 
 if {[catch {exec ssh -p $env(SMOKE_SSH_PORT) -i $env(SMOKE_SSH_KEY) \
     -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
-    -o UserKnownHostsFile=/dev/null -o ConnectTimeout=30 \
-    $env(SMOKE_USER)@127.0.0.1 true} result]} {
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=30 \
+    $env(SMOKE_USER)@127.0.0.1 true 2>@1} result]} {
     puts "FAILED: SSH login with the synced key: $result"
     run_check {sudo -n journalctl -u sshd --no-pager -n 30} SSHD_JOURNAL
     exit 1
